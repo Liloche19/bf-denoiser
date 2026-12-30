@@ -1,0 +1,18 @@
+# graphify: keep the graph to the project's own code and docs.
+target/
+graphify-out/
+COPYING
+COPYING.LESSER
+# Vendored third-party skills, and the links that point at them.
+.claude/
+.agents/skills/archify/
+.agents/skills/humanizer/
+.agents/skills/ponytail/
+.agents/skills/ponytail-audit/
+.agents/skills/ponytail-debt/
+.agents/skills/ponytail-review/
+.agents/skills/rust-best-practices/
+.agents/skills/rust-performance/
+.agents/skills/rust-review/
+.agents/skills/skill-creator/
+.agents/skills/tdd/
