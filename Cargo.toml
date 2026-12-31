@@ -12,6 +12,8 @@ authors = ["Lilian Locher <lilian.locher@epitech.eu>"]
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
+thiserror = "2"
+proptest = "1"
 
 [profile.release]
 lto = "fat"
