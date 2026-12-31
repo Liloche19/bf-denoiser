@@ -12,6 +12,22 @@ pub enum NoiseError {
         /// Why the parameters were rejected.
         reason: &'static str,
     },
+    /// Too few usable blocks to form the minimum three noise level sets.
+    #[error(
+        "not enough smooth, unclipped 16x16 blocks to estimate the noise of channel {channel:?}: {usable} usable, 150 needed"
+    )]
+    TooFewBlocks {
+        /// Channel whose estimation failed.
+        channel: Channel,
+        /// Number of smooth, unclipped 16x16 blocks found.
+        usable: usize,
+    },
+    /// The channel has no measurable noise.
+    #[error("no measurable noise in channel {channel:?}")]
+    NoNoise {
+        /// Channel with no measurable noise.
+        channel: Channel,
+    },
 }
 
 /// Poisson-Gaussian noise model of one CFA channel in normalised units.

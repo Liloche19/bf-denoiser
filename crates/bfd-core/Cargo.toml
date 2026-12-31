@@ -21,5 +21,9 @@ proptest.workspace = true
 name = "split_merge"
 harness = false
 
+[[bench]]
+name = "noise"
+harness = false
+
 [lints]
 workspace = true
