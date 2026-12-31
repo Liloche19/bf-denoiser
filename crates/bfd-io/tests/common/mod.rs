@@ -16,7 +16,7 @@ pub fn dataset() -> Option<PathBuf> {
     unreachable_pub,
     reason = "shared helper module included by the integration tests"
 )]
-pub fn first_raw(dataset: &Path, series: &str) -> PathBuf {
+pub fn raws(dataset: &Path, series: &str) -> Vec<PathBuf> {
     let directory = dataset.join(series);
     let mut files: Vec<PathBuf> = fs::read_dir(&directory)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", directory.display()))
@@ -29,7 +29,15 @@ pub fn first_raw(dataset: &Path, series: &str) -> PathBuf {
         .collect();
     files.sort();
     files
+}
+
+#[expect(
+    unreachable_pub,
+    reason = "shared helper module included by the integration tests"
+)]
+pub fn first_raw(dataset: &Path, series: &str) -> PathBuf {
+    raws(dataset, series)
         .into_iter()
         .next()
-        .unwrap_or_else(|| panic!("no CR3 file in {}", directory.display()))
+        .unwrap_or_else(|| panic!("no CR3 file in {}", dataset.join(series).display()))
 }

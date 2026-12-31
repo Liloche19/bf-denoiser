@@ -15,7 +15,12 @@ tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+criterion.workspace = true
 proptest.workspace = true
+
+[[bench]]
+name = "io"
+harness = false
 
 [lints]
 workspace = true

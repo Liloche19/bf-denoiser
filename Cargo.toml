@@ -13,8 +13,11 @@ authors = ["Lilian Locher <lilian.locher@epitech.eu>"]
 [workspace.dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+criterion = "0.8"
 thiserror = "2"
 proptest = "1"
+rand = "0.9"
+rand_distr = "0.5"
 rawler = "0.8"
 tempfile = "3"
 

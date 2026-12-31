@@ -158,6 +158,47 @@ pub enum MosaicError {
         /// Expected plane height.
         expected_height: usize,
     },
+    /// Two images do not have the same dimensions.
+    #[error("dimensions {width}x{height} do not match expected {expected_width}x{expected_height}")]
+    DimensionsMismatch {
+        /// Actual width.
+        width: usize,
+        /// Actual height.
+        height: usize,
+        /// Expected width.
+        expected_width: usize,
+        /// Expected height.
+        expected_height: usize,
+    },
+    /// A mosaic's CFA pattern differs from the expected pattern.
+    #[error("CFA pattern {cfa:?} does not match expected {expected:?}")]
+    CfaMismatch {
+        /// Actual CFA pattern.
+        cfa: CfaPattern,
+        /// Expected CFA pattern.
+        expected: CfaPattern,
+    },
+    /// A plane is too small for the requested operation.
+    #[error("plane {width}x{height} is smaller than {minimum_width}x{minimum_height}")]
+    PlaneTooSmall {
+        /// Actual width.
+        width: usize,
+        /// Actual height.
+        height: usize,
+        /// Minimum required width.
+        minimum_width: usize,
+        /// Minimum required height.
+        minimum_height: usize,
+    },
+    /// A noise model parameter is invalid.
+    #[error("invalid noise model: {reason}")]
+    InvalidNoiseModel {
+        /// Why the parameters were rejected.
+        reason: &'static str,
+    },
+    /// The burst has no frames to average.
+    #[error("cannot finish an empty burst")]
+    EmptyBurst,
 }
 
 /// Layout and sample range of a Bayer mosaic.

@@ -2,10 +2,10 @@
 
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use bfd_core::CfaPattern;
+use bfd_core::{BurstAverage, CfaPattern, Channel, Plane};
 use bfd_io::{CropArea, OutputBits, decode, write_dng};
 
 #[test]
@@ -54,6 +54,69 @@ fn iso3200_cr3_has_its_own_black_level() {
 
     assert_eq!(format.black_levels(), [2047; 4], "iso3200 black levels");
     assert_eq!(format.white_level(), 16383, "iso3200 white level");
+}
+
+fn difference_std(first: &Plane, second: &Plane) -> f64 {
+    let count = f64::from(u32::try_from(first.data().len()).expect("plane length fits in u32"));
+    let sum: f64 = first
+        .data()
+        .iter()
+        .zip(second.data())
+        .map(|(&a, &b)| f64::from(a) - f64::from(b))
+        .sum();
+    let mean = sum / count;
+    let squared: f64 = first
+        .data()
+        .iter()
+        .zip(second.data())
+        .map(|(&a, &b)| {
+            let deviation = f64::from(a) - f64::from(b) - mean;
+            deviation * deviation
+        })
+        .sum();
+    (squared / count).sqrt()
+}
+
+fn accumulate_g1(paths: &[PathBuf]) -> (Plane, Plane) {
+    let mut burst = BurstAverage::new();
+    let mut first_g1 = None;
+    for (index, path) in paths.iter().enumerate() {
+        let raw = decode(path).expect("iso3200 CR3 should decode");
+        if index == 0 {
+            first_g1 = Some(raw.mosaic.split().get(Channel::G1).clone());
+        }
+        burst
+            .add(&raw.mosaic)
+            .expect("burst frames share size and CFA");
+        drop(raw);
+    }
+    let mean = burst.finish().expect("burst has frames");
+    let mean_g1 = mean.get(Channel::G1).clone();
+    (mean_g1, first_g1.expect("burst has frames"))
+}
+
+#[test]
+fn burst_average_reduces_temporal_noise() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let files = common::raws(&dataset, "rafales/iso3200");
+    let frames: Vec<PathBuf> = files.into_iter().take(16).collect();
+    assert_eq!(frames.len(), 16, "need 16 iso3200 CR3 files for the halves");
+    let (a_files, b_files) = frames.split_at(8);
+
+    let (a_mean, a_first) = accumulate_g1(a_files);
+    let (b_mean, b_first) = accumulate_g1(b_files);
+
+    let d_single = difference_std(&a_first, &b_first);
+    let d_mean = difference_std(&a_mean, &b_mean);
+    let ratio = d_mean / d_single;
+    println!("d_single = {d_single:.6}, d_mean = {d_mean:.6}, ratio = {ratio:.4}");
+    assert!(
+        d_mean < 0.5 * d_single,
+        "burst mean should reduce temporal noise: d_single {d_single}, d_mean {d_mean}, ratio {ratio}"
+    );
 }
 
 #[test]
