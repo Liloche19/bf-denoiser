@@ -3,13 +3,16 @@
 //! Image planes, the noise model and the denoisers live here. This crate does
 //! no I/O: files are read and written by `bfd-io`.
 
+mod anscombe;
 mod burst;
+mod model;
 mod mosaic;
 mod noise;
 mod planes;
 mod quality;
 
 pub use burst::BurstAverage;
+pub use model::{AduNoise, ChannelNoise, NoiseError, NoiseModel};
 pub use mosaic::{CfaPattern, Channel, Mosaic, MosaicError, MosaicFormat};
 pub use noise::PoissonGaussian;
 pub use planes::{Plane, Planes};
