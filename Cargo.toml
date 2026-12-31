@@ -11,6 +11,7 @@ repository = "https://github.com/Liloche19/bf-denoiser"
 authors = ["Lilian Locher <lilian.locher@epitech.eu>"]
 
 [workspace.dependencies]
+anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
 proptest = "1"
