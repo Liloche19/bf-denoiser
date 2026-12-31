@@ -16,6 +16,11 @@ use crate::error::Error;
 pub struct RawImage {
     /// The active-area Bayer mosaic.
     pub mosaic: Mosaic,
+    /// The masked optical-black columns left of the image area, as a mosaic
+    /// with the same CFA phase and the same format (levels) as `mosaic`; `None`
+    /// when the file has no usable masked border (only Canon CR3 is read for
+    /// now).
+    pub masked: Option<Mosaic>,
     /// Camera metadata and sensor frame.
     pub metadata: Metadata,
 }
@@ -191,9 +196,9 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
         path: path.to_path_buf(),
         source,
     })?;
-
     Ok(RawImage {
         mosaic,
+        masked: masked_mosaic(path, &frame, frame_samples, format_hint, format, area)?,
         metadata: Metadata {
             frame,
             exif,
@@ -370,6 +375,54 @@ fn black_levels(
         }
     }
     Ok(levels)
+}
+
+/// Extracts the masked optical-black columns left of the image area.
+///
+/// The strip starts at the smallest column at least 2 with the image's column
+/// parity, so it has the image's CFA phase and an even width, and covers the
+/// image rows. Only CR3 files are read; it is `None` when the strip is narrower
+/// than 32 pixels.
+fn masked_mosaic(
+    path: &Path,
+    frame: &rawler::RawImage,
+    samples: &[u16],
+    format_hint: FormatHint,
+    format: MosaicFormat,
+    area: (usize, usize, usize, usize),
+) -> Result<Option<Mosaic>, Error> {
+    if format_hint != FormatHint::CR3 {
+        return Ok(None);
+    }
+    let (origin_x, origin_y, _, height) = area;
+    let Some(x_end) = origin_x.checked_sub(2) else {
+        return Ok(None);
+    };
+    let x_start = 2 + origin_x % 2;
+    if x_end <= x_start {
+        return Ok(None);
+    }
+    let width = x_end - x_start;
+    if width < 32 {
+        return Ok(None);
+    }
+    let Some(capacity) = width.checked_mul(height) else {
+        return Err(Error::Mosaic {
+            path: path.to_path_buf(),
+            source: MosaicError::DimensionsOverflow { width, height },
+        });
+    };
+    let mut masked = Vec::with_capacity(capacity);
+    for y in origin_y..origin_y + height {
+        let start = y * frame.width + x_start;
+        masked.extend_from_slice(&samples[start..start + width]);
+    }
+    Mosaic::new(width, height, masked, format)
+        .map(Some)
+        .map_err(|source| Error::Mosaic {
+            path: path.to_path_buf(),
+            source,
+        })
 }
 
 /// Averages the masked left border per CFA channel, truncating the quotient.

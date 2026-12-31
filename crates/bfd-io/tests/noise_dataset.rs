@@ -4,7 +4,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use bfd_core::{Channel, Planes, estimate_noise};
+use bfd_core::{Channel, Mosaic, Planes, estimate_noise};
 use bfd_io::decode;
 
 /// Normalised sample level at or above which a pixel is dropped as clipped.
@@ -28,8 +28,12 @@ const BURST_LIBRAW_GAIN: [(&str, [f64; 4]); 3] = [
     ("rafales/iso12800", [45.23, 62.66, 62.53, 45.65]),
 ];
 
-/// Read noise measured with `LibRaw` on the masked optical-black border of the
-/// ISO 100 burst frames, per channel in ADU above black.
+/// Read noise measured with `LibRaw` on the masked optical-black border, per
+/// channel in ADU above black: the ISO 100 burst frames.
+///
+/// ISO 100, 200 and 6400 come from the same masked border the estimator reads,
+/// so these check our reading of that border rather than an independent
+/// series; ISO 800, 3200 and 12800 use the bias series in `BIAS_LIBRAW`.
 const ISO100_BORDER_READ_NOISE: [f64; 4] = [2.35, 2.05, 2.04, 2.34];
 /// Read noise measured with `LibRaw` on the masked optical-black border of the
 /// ISO 200 sous-expo frame, per channel in ADU above black.
@@ -420,14 +424,13 @@ fn single_photo_estimate_has_the_measured_order_of_magnitude() {
         return;
     };
     let cases = noise_cases(&dataset);
-    let mut gain_failures = Vec::new();
-    let mut read_outside = 0_usize;
-    let mut read_total = 0_usize;
+    let mut failures = Vec::new();
     for case in &cases {
         let raw = decode(&case.path)
             .unwrap_or_else(|error| panic!("cannot decode {}: {error}", case.path.display()));
         let format = *raw.mosaic.format();
-        let estimate = estimate_noise(&raw.mosaic.split()).unwrap_or_else(|error| {
+        let dark = raw.masked.as_ref().map(Mosaic::split);
+        let estimate = estimate_noise(&raw.mosaic.split(), dark.as_ref()).unwrap_or_else(|error| {
             panic!("noise estimate failed for {}: {error}", case.path.display())
         });
         let model = estimate.model().to_adu(&format);
@@ -449,25 +452,29 @@ fn single_photo_estimate_has_the_measured_order_of_magnitude() {
             let signal_high = high * range;
             let levels = estimate.levels(channel);
             println!(
-                "file={file} iso={} channel={channel:?} est_gain={:.4} true_gain={true_gain:.4} gain_ratio={gain_ratio:.3} est_read={:.3} true_read={true_read:.3} read_ratio={read_ratio:.3} signal_adu=({signal_low:.1}, {signal_high:.1}) levels={levels}",
-                case.iso, estimated.gain, estimated.read_noise
+                "file={file} iso={} channel={channel:?} source={:?} est_gain={:.4} true_gain={true_gain:.4} gain_ratio={gain_ratio:.3} est_read={:.3} true_read={true_read:.3} read_ratio={read_ratio:.3} signal_adu=({signal_low:.1}, {signal_high:.1}) levels={levels}",
+                case.iso,
+                estimate.read_noise_source(),
+                estimated.gain,
+                estimated.read_noise
             );
             if !(1.0 / 3.0..=3.0).contains(&gain_ratio) {
-                gain_failures.push(format!(
+                failures.push(format!(
                     "{file} iso={} {channel:?}: gain ratio {gain_ratio:.3} (estimated {:.4}, true {true_gain:.4})",
                     case.iso, estimated.gain
                 ));
             }
-            read_total += 1;
             if !(1.0 / 3.0..=3.0).contains(&read_ratio) {
-                read_outside += 1;
+                failures.push(format!(
+                    "{file} iso={} {channel:?}: read ratio {read_ratio:.3} (estimated {:.3}, true {true_read:.3})",
+                    case.iso, estimated.read_noise
+                ));
             }
         }
     }
-    println!("read noise ratios outside [1/3, 3]: {read_outside} of {read_total}");
     assert!(
-        gain_failures.is_empty(),
-        "gain ratios outside [1/3, 3]:\n{}",
-        gain_failures.join("\n")
+        failures.is_empty(),
+        "ratios outside [1/3, 3]:\n{}",
+        failures.join("\n")
     );
 }

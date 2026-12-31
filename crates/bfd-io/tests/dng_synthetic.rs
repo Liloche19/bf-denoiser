@@ -40,7 +40,12 @@ fn synthetic_mosaic(
 fn round_trip(path: &Path, mosaic: &Mosaic, bits: OutputBits) -> Mosaic {
     let metadata = Metadata::synthetic(mosaic);
     write_dng(path, mosaic, &metadata, bits).expect("synthetic DNG should write");
-    decode(path).expect("written DNG should decode").mosaic
+    let decoded = decode(path).expect("written DNG should decode");
+    assert!(
+        decoded.masked.is_none(),
+        "synthetic DNG should have no masked border"
+    );
+    decoded.mosaic
 }
 
 #[test]

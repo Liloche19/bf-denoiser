@@ -61,7 +61,8 @@ fn main() {
     group.bench_function("estimate_noise", |bencher| {
         bencher.iter(|| {
             black_box(
-                estimate_noise(black_box(&planes)).expect("benchmark planes have enough blocks"),
+                estimate_noise(black_box(&planes), None)
+                    .expect("benchmark planes have enough blocks"),
             )
         });
     });

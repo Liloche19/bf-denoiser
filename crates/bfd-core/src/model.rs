@@ -22,6 +22,16 @@ pub enum NoiseError {
         /// Number of smooth, unclipped 16x16 blocks found.
         usable: usize,
     },
+    /// Too few complete 2x2 Haar cells in a dark plane to measure read noise.
+    #[error(
+        "not enough dark 2x2 cells to estimate the read noise of channel {channel:?}: {cells} cells, 256 needed"
+    )]
+    TooFewDarkPixels {
+        /// Channel whose dark plane is too small.
+        channel: Channel,
+        /// Number of complete 2x2 cells found.
+        cells: usize,
+    },
     /// The channel has no measurable noise.
     #[error("no measurable noise in channel {channel:?}")]
     NoNoise {
