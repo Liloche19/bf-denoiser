@@ -21,9 +21,10 @@ fn iso100_cr3_decodes_with_its_levels() {
 
     assert_eq!(
         (mosaic.width(), mosaic.height()),
-        (6982, 4654),
+        (6984, 4660),
         "iso100 mosaic dimensions"
     );
+    assert_eq!(raw.metadata.origin(), (144, 72), "iso100 origin");
     assert_eq!(format.cfa(), CfaPattern::Rggb, "iso100 CFA pattern");
     assert_eq!(format.black_levels(), [511; 4], "iso100 black levels");
     assert_eq!(format.white_level(), 16383, "iso100 white level");
@@ -48,12 +49,37 @@ fn iso3200_cr3_has_its_own_black_level() {
         println!("skipped: BFD_DATASET is not set");
         return;
     };
-    let path = common::first_raw(&dataset, "rafales/iso3200");
+    let path = dataset.join("rafales/iso3200/024A0094.CR3");
     let raw = decode(&path).expect("iso3200 CR3 should decode");
-    let format = raw.mosaic.format();
+    let mosaic = &raw.mosaic;
+    let format = mosaic.format();
 
+    assert_eq!(
+        (mosaic.width(), mosaic.height()),
+        (6984, 4660),
+        "iso3200 mosaic dimensions"
+    );
+    assert_eq!(raw.metadata.origin(), (144, 72), "iso3200 origin");
+    assert_eq!(format.cfa(), CfaPattern::Rggb, "iso3200 CFA pattern");
     assert_eq!(format.black_levels(), [2047; 4], "iso3200 black levels");
     assert_eq!(format.white_level(), 16383, "iso3200 white level");
+}
+
+#[test]
+fn iso12800_cr3_black_levels_follow_masked_border_average() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let path = common::first_raw(&dataset, "bias/iso12800");
+    let raw = decode(&path).expect("iso12800 CR3 should decode");
+    let format = raw.mosaic.format();
+
+    assert_eq!(
+        format.black_levels(),
+        [2046, 2046, 2047, 2048],
+        "iso12800 black levels"
+    );
 }
 
 fn difference_std(first: &Plane, second: &Plane) -> f64 {
@@ -129,20 +155,24 @@ fn mosaic_matches_rawler_pixels() {
     let raw = decode(&path).expect("iso100 CR3 should decode");
     let frame = rawler::decode_file(&path).expect("rawler should decode iso100 CR3");
     let active = frame.active_area.expect("iso100 CR3 has an active area");
-    let width = active.width() - active.width() % 2;
-    let height = active.height() - active.height() % 2;
+    let (x, y) = (active.x(), active.y());
+    let width = frame.width - x;
+    let width = width - width % 2;
+    let height = frame.height - y;
+    let height = height - height % 2;
 
     assert_eq!(
         (raw.mosaic.width(), raw.mosaic.height()),
         (width, height),
         "mosaic dimensions"
     );
+    assert_eq!((x, y, width, height), (144, 72, 6984, 4660), "active area");
     let rawler::RawImageData::Integer(data) = &frame.data else {
         panic!("expected integer frame data");
     };
     let samples = raw.mosaic.samples();
     for y in 0..height {
-        let start = (active.y() + y) * frame.width + active.x();
+        let start = (active.y() + y) * frame.width + x;
         let expected = &data[start..start + width];
         let actual = &samples[y * width..(y + 1) * width];
         assert_eq!(actual, expected, "mosaic row {y} differs from rawler");
@@ -170,6 +200,11 @@ fn cr3_to_dng_keeps_pixels_and_levels() {
     let decoded = decode(&dng).expect("written DNG should decode");
 
     assert_eq!(decoded.mosaic, original.mosaic, "mosaic round trip");
+    assert_eq!(
+        decoded.metadata.origin(),
+        original.metadata.origin(),
+        "origin round trip"
+    );
     assert_eq!(decoded.mosaic.format().bit_depth(), 14, "decoded bit depth");
     assert_eq!(
         decoded.metadata.default_crop(),
@@ -387,6 +422,21 @@ fn exiftool_shows_the_required_tags() {
         let value = exiftool_tag(&dng_json, tag).unwrap_or_else(|| panic!("DNG missing {tag}"));
         assert!(!value.is_empty(), "DNG tag {tag} is empty");
     }
+    assert_eq!(
+        exiftool_tag(&dng_json, "ActiveArea").expect("DNG ActiveArea"),
+        "72 144 4732 7128",
+        "ActiveArea"
+    );
+    assert_eq!(
+        exiftool_tag(&dng_json, "DefaultCropOrigin").expect("DNG DefaultCropOrigin"),
+        "12 12",
+        "DefaultCropOrigin"
+    );
+    assert_eq!(
+        exiftool_tag(&dng_json, "DefaultCropSize").expect("DNG DefaultCropSize"),
+        "6960 4640",
+        "DefaultCropSize"
+    );
     assert_eq!(
         exiftool_tag(&dng_json, "BlackLevel").expect("DNG BlackLevel"),
         "511 511 511 511",

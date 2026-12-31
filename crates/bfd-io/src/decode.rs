@@ -4,6 +4,7 @@ use bfd_core::{CfaPattern, Mosaic, MosaicError, MosaicFormat};
 use rawler::cfa::{CFA, CFAColor};
 use rawler::decoders::{FormatHint, RawDecodeParams, RawMetadata, WellKnownIFD};
 use rawler::formats::tiff::{Rational, Value};
+use rawler::imgop::{Dim2, Point, Rect};
 use rawler::rawimage::{CFAConfig, RawImageData, RawPhotometricInterpretation};
 use rawler::rawsource::RawSource;
 
@@ -46,6 +47,11 @@ impl Metadata {
     /// Returns rawler's cleaned camera model, for example `"EOS R7"`.
     pub fn model(&self) -> &str {
         &self.exif.model
+    }
+
+    /// Returns the mosaic top-left pixel position inside the full sensor frame.
+    pub fn origin(&self) -> (usize, usize) {
+        self.origin
     }
 
     /// Returns rawler's recommended crop area relative to the mosaic origin.
@@ -94,7 +100,7 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
     let source = RawSource::new(path).map_err(|error| decode_error(path, error))?;
     let decoder = rawler::get_decoder(&source).map_err(|error| decode_error(path, error))?;
     let params = RawDecodeParams { image_index: 0 };
-    let frame = decoder
+    let mut frame = decoder
         .raw_image(&source, &params, false)
         .map_err(|error| decode_error(path, error))?;
     let mut exif = decoder
@@ -114,6 +120,7 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
         .xpacket(&source, &params)
         .map_err(|error| decode_error(path, error))?;
     let format_hint = decoder.format_hint();
+    extend_cr3_active_area(&mut frame, format_hint);
     if format_hint == FormatHint::CR3 {
         // rawler replaces the input LensModel with the lens database spelling;
         // the matched key is the input's LensModel, so keep it.
@@ -151,8 +158,9 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
         ));
     };
 
-    let (origin_x, origin_y, width, height) = mosaic_area(&frame);
-    let format = mosaic_format(path, &frame, config, format_hint, origin_x, origin_y)?;
+    let area = mosaic_area(&frame);
+    let (origin_x, origin_y, width, height) = area;
+    let format = mosaic_format(path, &frame, frame_samples, config, format_hint, area)?;
 
     let fits = origin_x
         .checked_add(width)
@@ -194,6 +202,27 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
     })
 }
 
+fn extend_cr3_active_area(frame: &mut rawler::RawImage, format_hint: FormatHint) {
+    if format_hint != FormatHint::CR3 {
+        return;
+    }
+    let Some(area) = frame.active_area else {
+        return;
+    };
+    if area.x() > frame.width || area.y() > frame.height {
+        return;
+    }
+    // rawler uses the IAD1 active-area right/bottom offsets, which stop up to
+    // 5 px short of the full sensor on Canon bodies; like LibRaw, the visible
+    // area runs from the left/top masked borders to the sensor's right/bottom.
+    let width = frame.width - area.x();
+    let height = frame.height - area.y();
+    frame.active_area = Some(Rect::new(
+        Point::new(area.x(), area.y()),
+        Dim2::new(width - width % 2, height - height % 2),
+    ));
+}
+
 pub(crate) fn mosaic_area(frame: &rawler::RawImage) -> (usize, usize, usize, usize) {
     let (x, y, width, height) = match frame.active_area {
         Some(area) => (area.x(), area.y(), area.width(), area.height()),
@@ -205,14 +234,23 @@ pub(crate) fn mosaic_area(frame: &rawler::RawImage) -> (usize, usize, usize, usi
 fn mosaic_format(
     path: &Path,
     frame: &rawler::RawImage,
+    samples: &[u16],
     config: &CFAConfig,
     format_hint: FormatHint,
-    origin_x: usize,
-    origin_y: usize,
+    area: (usize, usize, usize, usize),
 ) -> Result<MosaicFormat, Error> {
+    let (origin_x, origin_y, _, _) = area;
     let cfa = config.cfa.shift(origin_x, origin_y);
     let pattern = cfa_pattern(path, &cfa, &config.colors.colors)?;
-    let black_levels = black_levels(path, frame, pattern, origin_x, origin_y)?;
+    let masked = if format_hint == FormatHint::CR3 {
+        masked_black_levels(path, frame, samples, pattern, area)?
+    } else {
+        None
+    };
+    let black_levels = match masked {
+        Some(levels) => levels,
+        None => black_levels(path, frame, pattern, origin_x, origin_y)?,
+    };
 
     let raw_white = frame
         .whitelevel
@@ -329,6 +367,60 @@ fn black_levels(
     Ok(levels)
 }
 
+/// Averages the masked left border per CFA channel, truncating the quotient.
+///
+/// `LibRaw` computes CR3 black levels from the masked-border samples and divides
+/// each channel's sum by its count with integer arithmetic, so the fractional
+/// average is truncated toward zero rather than rounded (matching `LibRaw`'s
+/// `black_level_per_channel`). The border is inset by two pixels and spans the
+/// active rows, as in `LibRaw`'s masked-pixel average.
+fn masked_black_levels(
+    path: &Path,
+    frame: &rawler::RawImage,
+    samples: &[u16],
+    pattern: CfaPattern,
+    area: (usize, usize, usize, usize),
+) -> Result<Option<[u16; 4]>, Error> {
+    let (origin_x, origin_y, _, height) = area;
+    if origin_x <= 4 {
+        return Ok(None);
+    }
+    let row_end = origin_y.saturating_add(height).min(frame.height);
+    let y_start = origin_y.min(row_end);
+    let x_start = 2;
+    let x_end = origin_x - 2;
+    if x_end <= x_start || y_start >= row_end {
+        return Ok(None);
+    }
+    let mut sums = [0u64; 4];
+    let mut counts = [0u64; 4];
+    for y in y_start..row_end {
+        let row = y * frame.width;
+        for x in x_start..x_end {
+            let channel = pattern
+                .channel_at((x + origin_x) % 2, (y + origin_y) % 2)
+                .index();
+            sums[channel] += u64::from(samples[row + x]);
+            counts[channel] += 1;
+        }
+    }
+    if counts.contains(&0) {
+        return Ok(None);
+    }
+    let mut levels = [0u16; 4];
+    for (index, level) in levels.iter_mut().enumerate() {
+        let average = sums[index] / counts[index];
+        *level = u16::try_from(average).map_err(|_| {
+            unsupported(
+                path,
+                format!("masked black level {average} does not fit in 16 bits"),
+            )
+        })?;
+    }
+    Ok(Some(levels))
+}
+
+/// Rounds a rational black level to the nearest integer, with halves up.
 fn rounded_black_level(path: &Path, rational: Rational) -> Result<u16, Error> {
     if rational.d == 0 {
         return Err(unsupported(
