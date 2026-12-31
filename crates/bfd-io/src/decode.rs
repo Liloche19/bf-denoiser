@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use bfd_core::{CfaPattern, Mosaic, MosaicError, MosaicFormat};
+use image::DynamicImage;
 use rawler::cfa::{CFA, CFAColor};
 use rawler::decoders::{FormatHint, RawDecodeParams, RawMetadata, WellKnownIFD};
 use rawler::formats::tiff::{Rational, Value};
@@ -32,6 +33,8 @@ pub struct Metadata {
     pub(crate) dng_root_tags: Vec<(u16, Value)>,
     /// XMP packet of the input file, if any.
     pub(crate) xpacket: Option<Vec<u8>>,
+    /// Embedded preview image of the input file, if any.
+    pub(crate) preview: Option<DynamicImage>,
     /// Mosaic top-left pixel position inside the sensor frame.
     pub(crate) origin: (usize, usize),
     /// Bit depth of the samples stored in the frame.
@@ -119,6 +122,7 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
     let xpacket = decoder
         .xpacket(&source, &params)
         .map_err(|error| decode_error(path, error))?;
+    let preview = decoder.preview_image(&source, &params).ok().flatten();
     let format_hint = decoder.format_hint();
     extend_cr3_active_area(&mut frame, format_hint);
     if format_hint == FormatHint::CR3 {
@@ -196,6 +200,7 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
             dng_raw_tags,
             dng_root_tags,
             xpacket,
+            preview,
             origin: (origin_x, origin_y),
             bit_depth: format.bit_depth(),
         },

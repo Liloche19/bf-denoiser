@@ -4,6 +4,7 @@ use std::io::{BufWriter, Seek, Write};
 use std::path::Path;
 
 use bfd_core::{CfaPattern, Mosaic, MosaicFormat};
+use image::DynamicImage;
 use rawler::cfa::{CFA, PlaneColor};
 use rawler::decoders::{Camera, RawMetadata};
 use rawler::dng::writer::DngWriter;
@@ -23,6 +24,8 @@ use crate::error::Error;
 /// The lowest sample precision rawler's lossless JPEG codec accepts.
 const MIN_LJPEG_BIT_DEPTH: u8 = 10;
 const MAX_BIT_DEPTH: u8 = 16;
+/// JPEG quality of the embedded preview, matching dnglab's.
+const PREVIEW_JPEG_QUALITY: f32 = 0.75;
 
 const SYNTHETIC_MAKE: &str = "bf-denoiser";
 const SYNTHETIC_MODEL: &str = "Synthetic";
@@ -36,6 +39,50 @@ pub enum OutputBits {
     Original,
     /// 16 bits: samples and levels shifted left, losslessly.
     Sixteen,
+}
+
+/// Whether the written DNG embeds the source file's preview image.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PreviewMode {
+    /// Embed a thumbnail in IFD0 and a JPEG preview when the source has one.
+    #[default]
+    Embedded,
+    /// Write the DNG without preview or thumbnail.
+    None,
+}
+
+/// Options for [`write_dng_with_options`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DngOptions {
+    /// Bit depth of the written DNG.
+    pub bits: OutputBits,
+    /// Whether to embed the source file's preview and thumbnail.
+    pub preview: PreviewMode,
+}
+
+impl DngOptions {
+    /// Creates options with the given bit depth and previews embedded.
+    pub fn new(bits: OutputBits) -> Self {
+        Self {
+            bits,
+            preview: PreviewMode::Embedded,
+        }
+    }
+
+    /// Sets whether to embed the source file's preview and thumbnail.
+    #[must_use]
+    pub fn preview(mut self, preview: PreviewMode) -> Self {
+        self.preview = preview;
+        self
+    }
+}
+
+impl Default for DngOptions {
+    fn default() -> Self {
+        Self::new(OutputBits::Original)
+    }
 }
 
 impl Metadata {
@@ -88,6 +135,7 @@ impl Metadata {
             dng_raw_tags: Vec::new(),
             dng_root_tags: Vec::new(),
             xpacket: None,
+            preview: None,
             origin: (0, 0),
             bit_depth: format.bit_depth(),
         }
@@ -118,8 +166,31 @@ pub fn write_dng(
     metadata: &Metadata,
     bits: OutputBits,
 ) -> Result<(), Error> {
+    write_dng_with_options(path, mosaic, metadata, DngOptions::new(bits))
+}
+
+/// Writes a mosaic and its metadata as a DNG file with explicit options.
+///
+/// # Errors
+///
+/// Returns [`Error::Mismatch`] if the mosaic dimensions, CFA pattern or bit
+/// depth do not fit the metadata. Returns [`Error::Unsupported`] if the output
+/// bit depth is outside the lossless JPEG range. Returns [`Error::Write`] if
+/// the file cannot be created, encoded or renamed into place; a partial file
+/// is removed.
+pub fn write_dng_with_options(
+    path: &Path,
+    mosaic: &Mosaic,
+    metadata: &Metadata,
+    options: DngOptions,
+) -> Result<(), Error> {
+    let bits = options.bits;
     validate_mosaic(mosaic, metadata)?;
     let frame = prepare_frame(path, mosaic, metadata, bits)?;
+    let preview = match options.preview {
+        PreviewMode::Embedded => metadata.preview.as_ref(),
+        PreviewMode::None => None,
+    };
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -133,7 +204,7 @@ pub fn write_dng(
         .map_err(|source| write_error(path, source))?;
     {
         let mut buffered = BufWriter::new(&temp);
-        write_stream(&mut buffered, &frame, metadata)
+        write_stream(&mut buffered, &frame, metadata, preview)
             .map_err(|source| write_error(path, source))?;
         buffered
             .flush()
@@ -333,9 +404,14 @@ fn write_stream<W: Write + Seek>(
     writer: W,
     frame: &RawImage,
     metadata: &Metadata,
+    preview: Option<&DynamicImage>,
 ) -> Result<(), rawler::dng::writer::DngError> {
     let mut dng = DngWriter::new(writer, DNG_VERSION_V1_4)?;
-    let mut raw = dng.subframe_on_root(0);
+    let mut raw = if preview.is_some() {
+        dng.subframe(0)
+    } else {
+        dng.subframe_on_root(0)
+    };
     raw.raw_image(
         frame,
         CropMode::Best,
@@ -350,6 +426,12 @@ fn write_stream<W: Write + Seek>(
             .map(|(tag, value)| (tag, value)),
     );
     raw.finalize()?;
+    if let Some(image) = preview {
+        let mut preview_ifd = dng.subframe(1);
+        preview_ifd.preview(image, PREVIEW_JPEG_QUALITY)?;
+        preview_ifd.finalize()?;
+        dng.thumbnail(image)?;
+    }
     dng.load_base_tags(frame)?;
     dng.load_metadata(&metadata.exif)?;
     if !dng.root_ifd().contains(ExifTag::Orientation) {

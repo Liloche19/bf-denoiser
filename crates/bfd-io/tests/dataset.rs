@@ -280,6 +280,125 @@ fn libraw_reads_the_same_pixels() {
     println!("{}", String::from_utf8_lossy(&output.stdout));
 }
 
+fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut pos = 2;
+    while pos + 4 <= bytes.len() {
+        if bytes[pos] != 0xFF {
+            return None;
+        }
+        let mut marker = pos + 1;
+        while marker < bytes.len() && bytes[marker] == 0xFF {
+            marker += 1;
+        }
+        if marker >= bytes.len() {
+            return None;
+        }
+        let code = bytes[marker];
+        if code == 0xD9 || code == 0xDA {
+            break;
+        }
+        if code == 0x01 || (0xD0..=0xD7).contains(&code) {
+            pos = marker + 1;
+            continue;
+        }
+        if marker + 3 > bytes.len() {
+            return None;
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[marker + 1], bytes[marker + 2]]));
+        if matches!(code, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) {
+            if marker + 8 > bytes.len() {
+                return None;
+            }
+            let height = u16::from_be_bytes([bytes[marker + 4], bytes[marker + 5]]);
+            let width = u16::from_be_bytes([bytes[marker + 6], bytes[marker + 7]]);
+            return Some((u32::from(width), u32::from(height)));
+        }
+        pos = marker + 1 + length;
+    }
+    None
+}
+
+fn exiftool_binary(path: &Path, tag: &str) -> Option<Vec<u8>> {
+    let output = Command::new("exiftool")
+        .args(["-b", tag])
+        .arg(path)
+        .output()
+        .expect("run exiftool");
+    assert!(
+        output.status.success(),
+        "exiftool {tag} failed for {}: {}",
+        path.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    (!output.stdout.is_empty()).then_some(output.stdout)
+}
+
+#[test]
+fn cr3_to_dng_embeds_preview_and_thumbnail() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let available = Command::new("exiftool")
+        .arg("-ver")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !available {
+        println!("skipped: exiftool is not available");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let cr3 = dataset.join("rafales/iso3200/024A0094.CR3");
+    let original = decode(&cr3).expect("iso3200 CR3 should decode");
+    let dng = dir.path().join("iso3200.dng");
+    write_dng(
+        &dng,
+        &original.mosaic,
+        &original.metadata,
+        OutputBits::Original,
+    )
+    .expect("DNG should write");
+
+    let preview = exiftool_binary(&dng, "-PreviewImage").expect("DNG should embed a PreviewImage");
+    assert!(
+        preview.starts_with(&[0xFF, 0xD8]),
+        "PreviewImage should start with JPEG SOI, got {:?}",
+        preview.get(..2)
+    );
+    let (width, height) =
+        jpeg_dimensions(&preview).expect("PreviewImage should have JPEG dimensions");
+    println!("preview dimensions: {width}x{height}");
+    assert!(
+        width >= 1000 && height >= 600,
+        "preview should be large, got {width}x{height}"
+    );
+
+    let thumbnail =
+        exiftool_binary(&dng, "-ThumbnailTIFF").expect("DNG should embed a ThumbnailTIFF");
+    assert!(
+        thumbnail.starts_with(b"II*\0") || thumbnail.starts_with(b"MM\0*"),
+        "ThumbnailTIFF should be a TIFF image, got {:?}",
+        thumbnail.get(..4)
+    );
+    let json = exiftool_json(&dng);
+    for tag in ["IFD0:ImageWidth", "IFD0:ImageHeight"] {
+        let value: u32 = exiftool_value(&json, tag)
+            .unwrap_or_else(|| panic!("DNG missing {tag}"))
+            .parse()
+            .unwrap_or_else(|_| panic!("DNG {tag} is not a number"));
+        assert!(
+            value > 0 && value <= 240,
+            "DNG {tag} should be thumbnail-sized, got {value}"
+        );
+    }
+
+    let decoded = decode(&dng).expect("written DNG should decode");
+    assert_eq!(decoded.mosaic, original.mosaic, "mosaic round trip");
+}
+
 fn exiftool_json(path: &Path) -> String {
     let output = Command::new("exiftool")
         .args(["-j", "-G1", "-a"])

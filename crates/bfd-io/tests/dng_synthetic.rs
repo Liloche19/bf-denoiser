@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use bfd_core::{CfaPattern, Mosaic, MosaicFormat};
-use bfd_io::{Error, Metadata, OutputBits, decode, write_dng};
+use bfd_io::{
+    DngOptions, Error, Metadata, OutputBits, PreviewMode, decode, write_dng, write_dng_with_options,
+};
 use proptest::prelude::*;
 
 const PATTERNS: [CfaPattern; 4] = [
@@ -124,6 +126,38 @@ fn deeper_mosaic_than_metadata_is_accepted_and_preserved() {
     let decoded = decode(&path).expect("written DNG should decode").mosaic;
 
     assert_eq!(decoded, deeper);
+}
+
+#[test]
+fn dng_without_source_preview_is_valid() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let mosaic = synthetic_mosaic(CfaPattern::Rggb, 64, 48, [500, 510, 520, 530], 16_383, 14);
+    let metadata = Metadata::synthetic(&mosaic);
+
+    for (name, options) in [
+        ("default", DngOptions::default()),
+        (
+            "no-preview",
+            DngOptions::default().preview(PreviewMode::None),
+        ),
+    ] {
+        let path = dir.path().join(format!("{name}.dng"));
+        write_dng_with_options(&path, &mosaic, &metadata, options)
+            .expect("DNG without source preview should write");
+        let decoded = decode(&path).expect("DNG without source preview should decode");
+        assert_eq!(decoded.mosaic, mosaic, "round trip differs for {name}");
+
+        let source = rawler::rawsource::RawSource::new(&path).expect("open written DNG");
+        let reader = rawler::get_decoder(&source).expect("decoder for written DNG");
+        let params = rawler::decoders::RawDecodeParams::default();
+        assert!(
+            reader
+                .preview_image(&source, &params)
+                .expect("read preview")
+                .is_none(),
+            "{name} should have no preview image"
+        );
+    }
 }
 
 #[test]

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use bfd_io::{OutputBits, decode, write_dng};
+use bfd_io::{DngOptions, OutputBits, PreviewMode, decode, write_dng_with_options};
 use clap::{Parser, Subcommand};
 
 /// A blazingly fast RAW denoiser.
@@ -33,6 +33,9 @@ enum Command {
         /// Write 16-bit samples instead of the file's own bit depth (lossless).
         #[arg(long, value_parser = parse_bits)]
         bits: Option<OutputBits>,
+        /// Do not embed the source file's preview and thumbnail in the DNG.
+        #[arg(long)]
+        no_preview: bool,
     },
 }
 
@@ -43,17 +46,26 @@ fn main() -> anyhow::Result<()> {
             input,
             output,
             bits,
-        } => convert(&input, &output, bits.unwrap_or(OutputBits::Original))
-            .with_context(|| format!("cannot convert {}", input.display())),
+            no_preview,
+        } => {
+            let preview = if no_preview {
+                PreviewMode::None
+            } else {
+                PreviewMode::Embedded
+            };
+            let options = DngOptions::new(bits.unwrap_or(OutputBits::Original)).preview(preview);
+            convert(&input, &output, options)
+                .with_context(|| format!("cannot convert {}", input.display()))
+        }
     }
 }
 
-fn convert(input: &Path, output: &Path, bits: OutputBits) -> anyhow::Result<()> {
+fn convert(input: &Path, output: &Path, options: DngOptions) -> anyhow::Result<()> {
     if output.exists() && fs::canonicalize(output)? == fs::canonicalize(input)? {
         bail!("output {} is the same file as input", output.display());
     }
     let image = decode(input)?;
-    write_dng(output, &image.mosaic, &image.metadata, bits)?;
+    write_dng_with_options(output, &image.mosaic, &image.metadata, options)?;
     Ok(())
 }
 

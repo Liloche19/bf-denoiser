@@ -89,6 +89,23 @@ fn convert_bits_16_shifts_losslessly() {
 }
 
 #[test]
+fn convert_no_preview_writes_a_valid_dng() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let (input, mosaic) = write_input(&dir);
+    let output = dir.path().join("out.dng");
+
+    let result = convert(&input, &output, &["--no-preview"]);
+
+    assert!(
+        result.status.success(),
+        "convert --no-preview failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let decoded = decode(&output).expect("written DNG should decode").mosaic;
+    assert_eq!(decoded, mosaic, "decoded mosaic differs from input");
+}
+
+#[test]
 fn convert_rejects_other_bit_depths() {
     let dir = tempfile::tempdir().expect("create temp dir");
     let (input, _) = write_input(&dir);
@@ -170,5 +187,9 @@ fn help_says_convert_is_provisional() {
     assert!(
         stdout.contains("--bits"),
         "help should list --bits: {stdout:?}"
+    );
+    assert!(
+        stdout.contains("--no-preview"),
+        "help should list --no-preview: {stdout:?}"
     );
 }
