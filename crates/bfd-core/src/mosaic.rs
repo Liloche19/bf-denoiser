@@ -365,13 +365,12 @@ impl Mosaic {
 
         for rows in self.samples.chunks_exact(self.width * 2) {
             let (top, bottom) = rows.split_at(self.width);
-            for (top_pair, bottom_pair) in top.chunks_exact(2).zip(bottom.chunks_exact(2)) {
-                let [top_left, top_right] = top_pair else {
-                    continue;
-                };
-                let [bottom_left, bottom_right] = bottom_pair else {
-                    continue;
-                };
+            // Widths are even, so the chunk remainders are empty.
+            let (top_pairs, _) = top.as_chunks::<2>();
+            let (bottom_pairs, _) = bottom.as_chunks::<2>();
+            for ([top_left, top_right], [bottom_left, bottom_right]) in
+                top_pairs.iter().zip(bottom_pairs)
+            {
                 match cfa {
                     CfaPattern::Rggb => {
                         red.push(convert(*top_left, black_r, range_r));
