@@ -2,12 +2,14 @@
 //!
 //! Commands and options come with the first denoiser (see ROADMAP.md); for now
 //! the tool only offers the provisional `convert` command, which decodes a RAW
-//! file and writes it back as a DNG without denoising.
+//! file and writes it back as a DNG without denoising, and the provisional
+//! `noise` command, which prints the estimated noise model of a RAW file.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
+use bfd_core::{Channel, Mosaic, ReadNoiseSource, estimate_noise};
 use bfd_io::{DngOptions, OutputBits, PreviewMode, decode, write_dng_with_options};
 use clap::{Parser, Subcommand};
 
@@ -37,6 +39,13 @@ enum Command {
         #[arg(long)]
         no_preview: bool,
     },
+    #[command(
+        about = "Estimate the sensor noise of a RAW file (provisional, replaced by the real command at roadmap step 3)"
+    )]
+    Noise {
+        /// Input RAW file.
+        input: PathBuf,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -57,6 +66,8 @@ fn main() -> anyhow::Result<()> {
             convert(&input, &output, options)
                 .with_context(|| format!("cannot convert {}", input.display()))
         }
+        Command::Noise { input } => noise(&input)
+            .with_context(|| format!("cannot estimate the noise of {}", input.display())),
     }
 }
 
@@ -66,6 +77,44 @@ fn convert(input: &Path, output: &Path, options: DngOptions) -> anyhow::Result<(
     }
     let image = decode(input)?;
     write_dng_with_options(output, &image.mosaic, &image.metadata, options)?;
+    Ok(())
+}
+
+#[expect(
+    clippy::print_stdout,
+    reason = "the noise command prints its report to stdout"
+)]
+fn noise(input: &Path) -> anyhow::Result<()> {
+    let raw = decode(input)?;
+    let planes = raw.mosaic.split();
+    let dark = raw.masked.as_ref().map(Mosaic::split);
+    let estimate = estimate_noise(&planes, dark.as_ref())?;
+    let mosaic_format = raw.mosaic.format();
+    let model = estimate.model().to_adu(mosaic_format);
+    let input_path = input.display();
+    println!(
+        "Noise model of {input_path} (variance = gain x signal + read noise^2, in ADU above black)"
+    );
+    println!("channel  read noise (ADU)  gain (ADU/ADU)  signal used (ADU)  levels");
+    for channel in Channel::ALL {
+        let label = format!("{channel:?}");
+        let noise = model[channel.index()];
+        let range = f64::from(mosaic_format.white_level() - mosaic_format.black_level(channel));
+        let (low, high) = estimate.signal_range(channel);
+        let low_adu = low * range;
+        let high_adu = high * range;
+        let signal = format!("{low_adu:.0} - {high_adu:.0}");
+        let levels = estimate.levels(channel);
+        let gain = noise.gain;
+        let read_noise = noise.read_noise;
+        println!("{label:<7}  {read_noise:>16.2}  {gain:>14.3}  {signal:>15}  {levels:>6}");
+    }
+    let source = if estimate.read_noise_source() == ReadNoiseSource::DarkPixels {
+        "the masked sensor border"
+    } else {
+        "the image (fit of the noise levels)"
+    };
+    println!("Read noise from: {source}");
     Ok(())
 }
 
