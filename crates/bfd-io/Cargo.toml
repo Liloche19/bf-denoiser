@@ -8,5 +8,20 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[dependencies]
+bfd-core = { path = "../bfd-core" }
+image.workspace = true
+rawler.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+proptest.workspace = true
+
+[[bench]]
+name = "io"
+harness = false
+
 [lints]
 workspace = true

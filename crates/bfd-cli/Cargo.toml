@@ -13,7 +13,13 @@ name = "bfd"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+bfd-io = { path = "../bfd-io" }
 clap.workspace = true
+
+[dev-dependencies]
+bfd-core = { path = "../bfd-core" }
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -23,7 +23,7 @@ git config core.hooksPath .githooks
 
 ## Test data
 
-Never commit RAW files or personal photos. Keep datasets outside the repository.
+Never commit RAW files or personal photos. Keep datasets outside the repository; tests that need one read its path from `BFD_DATASET` and skip without it (see AGENTS.md).
 
 ## License
 

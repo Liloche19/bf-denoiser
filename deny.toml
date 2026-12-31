@@ -20,6 +20,7 @@ allow = [
   "Zlib",
   "Unicode-3.0",
   "MPL-2.0",
+  "LGPL-2.1-only",
   "LGPL-2.1-or-later",
   "LGPL-3.0-or-later",
 ]
