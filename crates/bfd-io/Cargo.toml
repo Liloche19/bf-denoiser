@@ -11,10 +11,11 @@ authors.workspace = true
 [dependencies]
 bfd-core = { path = "../bfd-core" }
 rawler.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
+proptest.workspace = true
 
 [lints]
 workspace = true

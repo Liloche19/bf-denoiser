@@ -22,20 +22,19 @@ pub struct RawImage {
 #[derive(Debug, Clone)]
 pub struct Metadata {
     /// The full sensor frame exactly as rawler decoded it.
-    frame: rawler::RawImage,
+    pub(crate) frame: rawler::RawImage,
     /// EXIF and camera metadata from rawler.
-    exif: RawMetadata,
+    pub(crate) exif: RawMetadata,
     /// DNG raw IFD tags copied from the input.
-    #[expect(dead_code, reason = "read by the DNG writer in the next change")]
-    dng_raw_tags: Vec<(u16, Value)>,
+    pub(crate) dng_raw_tags: Vec<(u16, Value)>,
     /// DNG root IFD tags copied from the input.
-    #[expect(dead_code, reason = "read by the DNG writer in the next change")]
-    dng_root_tags: Vec<(u16, Value)>,
+    pub(crate) dng_root_tags: Vec<(u16, Value)>,
     /// XMP packet of the input file, if any.
-    #[expect(dead_code, reason = "read by the DNG writer in the next change")]
-    xpacket: Option<Vec<u8>>,
+    pub(crate) xpacket: Option<Vec<u8>>,
     /// Mosaic top-left pixel position inside the sensor frame.
-    origin: (usize, usize),
+    pub(crate) origin: (usize, usize),
+    /// Bit depth of the samples stored in the frame.
+    pub(crate) bit_depth: u8,
 }
 
 impl Metadata {
@@ -98,7 +97,7 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
     let frame = decoder
         .raw_image(&source, &params, false)
         .map_err(|error| decode_error(path, error))?;
-    let exif = decoder
+    let mut exif = decoder
         .raw_metadata(&source, &params)
         .map_err(|error| decode_error(path, error))?;
     let dng_raw_tags = ifd_tags(
@@ -115,6 +114,17 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
         .xpacket(&source, &params)
         .map_err(|error| decode_error(path, error))?;
     let format_hint = decoder.format_hint();
+    if format_hint == FormatHint::CR3 {
+        // rawler replaces the input LensModel with the lens database spelling;
+        // the matched key is the input's LensModel, so keep it.
+        if let Some(name) = exif
+            .lens
+            .as_ref()
+            .and_then(|lens| lens.identifiers.name.as_deref())
+        {
+            exif.exif.lens_model = Some(name.to_owned());
+        }
+    }
 
     if frame.cpp != 1 {
         return Err(unsupported(
@@ -179,11 +189,12 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
             dng_root_tags,
             xpacket,
             origin: (origin_x, origin_y),
+            bit_depth: format.bit_depth(),
         },
     })
 }
 
-fn mosaic_area(frame: &rawler::RawImage) -> (usize, usize, usize, usize) {
+pub(crate) fn mosaic_area(frame: &rawler::RawImage) -> (usize, usize, usize, usize) {
     let (x, y, width, height) = match frame.active_area {
         Some(area) => (area.x(), area.y(), area.width(), area.height()),
         None => (0, 0, frame.width, frame.height),
@@ -209,8 +220,20 @@ fn mosaic_format(
         .first()
         .copied()
         .ok_or_else(|| unsupported(path, "decoded frame has no white level".to_owned()))?;
-    let frame_bits = u8::try_from(frame.bps).unwrap_or(u8::MAX);
-    let bit_depth = frame_bits.min(bits_for(raw_white));
+    let bit_depth = if format_hint == FormatHint::CR3 {
+        // rawler reports 16 bits per sample for CR3 regardless of the sensor depth.
+        bits_for(raw_white)
+    } else {
+        u8::try_from(frame.bps)
+            .ok()
+            .filter(|bits| (1..=16).contains(bits))
+            .ok_or_else(|| {
+                unsupported(
+                    path,
+                    format!("bits per sample {} is outside 1..=16", frame.bps),
+                )
+            })?
+    };
     let raw_white = if format_hint == FormatHint::CR3 {
         // rawler reads Canon's LinearityUpperMargin (12735 on the R7) as the white level; the sensor's code range ends at 2^bits - 1, as in LibRaw. See save/raw-io/01-white-level.
         (1u32 << bit_depth) - 1
@@ -233,23 +256,22 @@ fn mosaic_format(
 }
 
 fn cfa_pattern(path: &Path, cfa: &CFA, colors: &[CFAColor]) -> Result<CfaPattern, Error> {
+    cfa_pattern_from(cfa, colors).map_err(|reason| unsupported(path, reason))
+}
+
+pub(crate) fn cfa_pattern_from(cfa: &CFA, colors: &[CFAColor]) -> Result<CfaPattern, String> {
     if cfa.width != 2 || cfa.height != 2 {
-        return Err(unsupported(
-            path,
-            format!(
-                "CFA pattern is {}x{}, expected a 2x2 Bayer pattern",
-                cfa.width, cfa.height
-            ),
+        return Err(format!(
+            "CFA pattern is {}x{}, expected a 2x2 Bayer pattern",
+            cfa.width, cfa.height
         ));
     }
-    let color_at = |row: usize, col: usize| -> Result<CFAColor, Error> {
+    let color_at = |row: usize, col: usize| -> Result<CFAColor, String> {
         let index = cfa.color_at(row, col);
-        colors.get(index).copied().ok_or_else(|| {
-            unsupported(
-                path,
-                format!("CFA color index {index} is outside the color table"),
-            )
-        })
+        colors
+            .get(index)
+            .copied()
+            .ok_or_else(|| format!("CFA color index {index} is outside the color table"))
     };
     let top_left = color_at(0, 0)?;
     let top_right = color_at(0, 1)?;
@@ -260,9 +282,8 @@ fn cfa_pattern(path: &Path, cfa: &CFA, colors: &[CFAColor]) -> Result<CfaPattern
         (CFAColor::BLUE, CFAColor::GREEN, CFAColor::GREEN, CFAColor::RED) => Ok(CfaPattern::Bggr),
         (CFAColor::GREEN, CFAColor::RED, CFAColor::BLUE, CFAColor::GREEN) => Ok(CfaPattern::Grbg),
         (CFAColor::GREEN, CFAColor::BLUE, CFAColor::RED, CFAColor::GREEN) => Ok(CfaPattern::Gbrg),
-        colors => Err(unsupported(
-            path,
-            format!("CFA colors {colors:?} are not a 2x2 red-green-blue Bayer pattern"),
+        colors => Err(format!(
+            "CFA colors {colors:?} are not a 2x2 red-green-blue Bayer pattern"
         )),
     }
 }

@@ -98,6 +98,36 @@ proptest! {
     }
 
     #[test]
+    fn to_bit_depth_preserves_normalised_split_and_shifts_samples(
+        (case, target) in mosaic_case().prop_flat_map(|case| {
+            let depth = case.format.bit_depth();
+            (Just(case), depth..=16)
+        })
+    ) {
+        let MosaicCase {
+            width,
+            height,
+            format,
+            samples,
+        } = case;
+        let shift = target - format.bit_depth();
+        let expected_samples: Vec<u16> = samples.iter().map(|&sample| sample << shift).collect();
+        let expected_black = format.black_levels().map(|level| level << shift);
+        let expected_white = format.white_level() << shift;
+        let mosaic = Mosaic::new(width, height, samples, format)
+            .expect("generated mosaic is valid");
+
+        let scaled = mosaic.to_bit_depth(target).expect("target depth is valid");
+
+        prop_assert_eq!(scaled.split(), mosaic.split());
+        prop_assert_eq!(scaled.samples(), expected_samples.as_slice());
+        prop_assert_eq!(scaled.format().black_levels(), expected_black);
+        prop_assert_eq!(scaled.format().white_level(), expected_white);
+        prop_assert_eq!(scaled.format().bit_depth(), target);
+        prop_assert_eq!(scaled.format().cfa(), format.cfa());
+    }
+
+    #[test]
     fn black_maps_to_zero_and_white_maps_to_one((format, width, height) in format_and_size()) {
         let samples_at_black: Vec<u16> = (0..width * height)
             .map(|index| {

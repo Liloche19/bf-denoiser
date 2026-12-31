@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-/// Errors returned when decoding a RAW file.
+/// Errors returned when decoding or writing RAW files.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -29,5 +29,20 @@ pub enum Error {
         /// Underlying mosaic validation error.
         #[source]
         source: bfd_core::MosaicError,
+    },
+    /// The mosaic does not fit the metadata it is being written with.
+    #[error("mosaic does not match metadata: {reason}")]
+    Mismatch {
+        /// Why the mosaic cannot be written with this metadata.
+        reason: String,
+    },
+    /// The DNG could not be written.
+    #[error("cannot write {}", path.display())]
+    Write {
+        /// Path of the target DNG file.
+        path: PathBuf,
+        /// Underlying I/O or DNG encoding error.
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
     },
 }

@@ -66,6 +66,14 @@ pub enum MosaicError {
         /// The rejected bit depth.
         bit_depth: u8,
     },
+    /// Target bit depth is lower than the mosaic's or outside `1..=16`.
+    #[error("cannot convert from {from} bits to {to} bits")]
+    InvalidTargetBitDepth {
+        /// The mosaic's current bit depth.
+        from: u8,
+        /// The rejected target bit depth.
+        to: u8,
+    },
     /// White level exceeds the largest sample the bit depth can hold.
     #[error("white level {white_level} exceeds maximum sample {max_sample} for {bit_depth} bits")]
     WhiteLevelTooHigh {
@@ -342,6 +350,39 @@ impl Mosaic {
     /// Consumes the mosaic and returns its row-major samples.
     pub fn into_samples(self) -> Vec<u16> {
         self.samples
+    }
+
+    /// Rescales the mosaic to a deeper bit depth by an exact left shift.
+    ///
+    /// Every sample, black level and the white level are multiplied by
+    /// `2^(bit_depth - current)`. Returning the same depth clones the mosaic.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MosaicError::InvalidTargetBitDepth`] if the target depth is
+    /// lower than the current depth or outside `1..=16`.
+    pub fn to_bit_depth(&self, bit_depth: u8) -> Result<Mosaic, MosaicError> {
+        let current = self.format.bit_depth();
+        if !(1..=16).contains(&bit_depth) || bit_depth < current {
+            return Err(MosaicError::InvalidTargetBitDepth {
+                from: current,
+                to: bit_depth,
+            });
+        }
+        if bit_depth == current {
+            return Ok(self.clone());
+        }
+        let shift = bit_depth - current;
+        let samples = self.samples.iter().map(|&sample| sample << shift).collect();
+        let format = self.format;
+        let black_levels = format.black_levels().map(|level| level << shift);
+        let format = MosaicFormat::new(
+            format.cfa(),
+            black_levels,
+            format.white_level() << shift,
+            bit_depth,
+        )?;
+        Mosaic::new(self.width, self.height, samples, format)
     }
 
     /// Splits the mosaic into four half-size channel planes.
@@ -695,6 +736,47 @@ mod tests {
         assert_eq!(mosaic.height(), 2);
         assert_eq!(mosaic.samples(), &[1025, 1026, 4095, 0, 0, 1024, 2048, 1]);
         assert_eq!(mosaic.format(), &format);
+    }
+
+    #[test]
+    fn to_bit_depth_scales_fourteen_to_sixteen_bits_exactly() {
+        let format =
+            MosaicFormat::new(CfaPattern::Rggb, [511; 4], 16_383, 14).expect("valid 14-bit format");
+        let samples = vec![0, 511, 16_383, 8192];
+        let mosaic = Mosaic::new(2, 2, samples, format).expect("valid mosaic");
+
+        let scaled = mosaic.to_bit_depth(16).expect("16 bits is deeper");
+
+        assert_eq!(scaled.width(), 2);
+        assert_eq!(scaled.height(), 2);
+        assert_eq!(scaled.samples(), &[0, 2044, 65_532, 32_768]);
+        assert_eq!(scaled.format().black_levels(), [2044; 4]);
+        assert_eq!(scaled.format().white_level(), 65_532);
+        assert_eq!(scaled.format().bit_depth(), 16);
+        assert_eq!(scaled.format().cfa(), CfaPattern::Rggb);
+    }
+
+    #[test]
+    fn to_bit_depth_rejects_lower_or_invalid_depths_with_both_depths() {
+        let format =
+            MosaicFormat::new(CfaPattern::Rggb, [511; 4], 16_383, 14).expect("valid 14-bit format");
+        let mosaic = Mosaic::new(2, 2, vec![0; 4], format).expect("valid mosaic");
+
+        for target in [13, 1, 0, 17] {
+            let error = mosaic
+                .to_bit_depth(target)
+                .expect_err("lower or invalid target depth must fail");
+            assert_eq!(
+                error.to_string(),
+                format!("cannot convert from 14 bits to {target} bits"),
+                "wrong message for target {target}"
+            );
+        }
+        assert_eq!(
+            mosaic.to_bit_depth(14).expect("same depth is valid"),
+            mosaic,
+            "same depth should return a clone"
+        );
     }
 
     #[test]
