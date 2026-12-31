@@ -318,3 +318,27 @@ proptest! {
         prop_assert_eq!(decoded, mosaic);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn written_dng_is_readable_by_everyone() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let path = dir.path().join("permissions.dng");
+    let mosaic = synthetic_mosaic(CfaPattern::Rggb, 8, 8, [500; 4], 16_383, 14);
+
+    write_dng(
+        &path,
+        &mosaic,
+        &Metadata::synthetic(&mosaic),
+        OutputBits::Original,
+    )
+    .expect("synthetic DNG should write");
+
+    let mode = std::fs::metadata(&path)
+        .expect("DNG exists")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o644, "DNG mode is {:o}", mode & 0o777);
+}

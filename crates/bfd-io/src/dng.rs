@@ -124,8 +124,13 @@ pub fn write_dng(
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let temp =
-        tempfile::NamedTempFile::new_in(parent).map_err(|source| write_error(path, source))?;
+    let mut builder = tempfile::Builder::new();
+    // Temporary files are private (0600); the DNG is an ordinary output file.
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o644));
+    let temp = builder
+        .tempfile_in(parent)
+        .map_err(|source| write_error(path, source))?;
     {
         let mut buffered = BufWriter::new(&temp);
         write_stream(&mut buffered, &frame, metadata)
