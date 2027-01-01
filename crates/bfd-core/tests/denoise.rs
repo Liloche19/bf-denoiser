@@ -470,6 +470,94 @@ fn star_field(width: usize, height: usize) -> Vec<f32> {
 }
 
 #[test]
+fn thin_neutral_lines_keep_their_colour() {
+    const WIDTH: usize = 256;
+    const HEIGHT: usize = 256;
+    const BACKGROUND: [f32; 4] = [0.05, 0.10, 0.10, 0.0625];
+    let mut noisy = Planes::new(std::array::from_fn(|channel_index| {
+        let background = BACKGROUND[channel_index];
+        let mut data = vec![background; WIDTH * HEIGHT];
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                let horizontal = y < HEIGHT / 2 && (y % 32 == 16 || y % 32 == 17);
+                let vertical = y >= HEIGHT / 2 && (x % 32 == 16 || x % 32 == 17);
+                if horizontal || vertical {
+                    data[y * WIDTH + x] = 3.0 * background;
+                }
+            }
+        }
+        Plane::new(WIDTH, HEIGHT, data).expect("valid line plane")
+    }))
+    .expect("matching line planes");
+
+    let gain = 0.0015;
+    let sigma = 0.002;
+    let channel_noise = ChannelNoise::new(gain, sigma * sigma).expect("valid line noise model");
+    let model = NoiseModel::new([channel_noise; 4]);
+    let generator = PoissonGaussian::new(gain, sigma).expect("valid line noise generator");
+    for (index, channel) in Channel::ALL.into_iter().enumerate() {
+        let seed = 0x800 + u64::try_from(index).expect("channel index fits in u64");
+        generator
+            .apply(noisy.get_mut(channel), seed)
+            .expect("line signal is in the Poisson range");
+    }
+
+    let wavelet = Wavelet::new(
+        Strength::new(50).expect("50 is valid"),
+        Strength::new(100).expect("100 is valid"),
+    );
+    let denoised = wavelet.denoise(&noisy, &model);
+
+    let mut sums = [0.0_f64; 4];
+    let mut count = 0usize;
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let horizontal = y < HEIGHT / 2 && (y % 32 == 16 || y % 32 == 17);
+            let vertical = y >= HEIGHT / 2 && (x % 32 == 16 || x % 32 == 17);
+            if horizontal || vertical {
+                for (index, channel) in Channel::ALL.into_iter().enumerate() {
+                    sums[index] += f64::from(denoised.get(channel).data()[y * WIDTH + x]);
+                }
+                count += 1;
+            }
+        }
+    }
+    let ratios: [f64; 4] = std::array::from_fn(|index| {
+        let clean_line = 3.0 * f64::from(BACKGROUND[index]);
+        sums[index] / count_f64(count) / clean_line
+    });
+    let difference = (ratios[0] / ratios[1] - 1.0).abs();
+    assert!(
+        difference < 0.02,
+        "R/G line response differs by {difference} (R {ratio_r}, G {ratio_g})",
+        ratio_r = ratios[0],
+        ratio_g = ratios[1],
+    );
+}
+
+#[test]
+fn weights_fall_back_to_one() {
+    let models = [
+        model(),
+        NoiseModel::new([ChannelNoise::new(0.0, 0.002 * 0.002).expect("valid read noise"); 4]),
+    ];
+    let cases = [constant_planes(32, 32, 0.0), constant_planes(32, 32, 1.0)];
+    for noise_model in models {
+        for planes in &cases {
+            let out = Wavelet::default().denoise(planes, &noise_model);
+            for channel in Channel::ALL {
+                for &value in out.get(channel).data() {
+                    assert!(
+                        value.is_finite() && (0.0..=1.0).contains(&value),
+                        "channel {channel:?} produced {value}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn faint_stars_survive() {
     let width = 384;
     let height = 384;

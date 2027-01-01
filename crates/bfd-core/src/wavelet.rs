@@ -1,13 +1,22 @@
 //! À trous wavelet shrinkage denoiser.
 //!
 //! The four channel planes are first stabilised with the generalized
-//! Anscombe transform, then an orthonormal Hadamard transform separates
-//! luminance from three colour planes. Each transformed plane is decomposed
-//! into five à trous wavelet scales (Starck, Fadili and Murtagh, IEEE TIP
-//! 2007) and shrunk with block Wiener shrinkage (Chen, Bui and Krzyzak,
-//! Pattern Recognition 2005). The inverse Hadamard transform is followed by
-//! a locally unbiased inverse that adds the variance removed by denoising
-//! back before squaring.
+//! Anscombe transform and balanced so an average grey has equal values in all
+//! four: each plane is multiplied by `w_c = sqrt(green / m_c)`, where `m_c` is
+//! the mean unclipped sample divided by the gain (or the mean divided by the
+//! read noise, squared, at zero gain) and `green` is the mean of the two green
+//! `m`; `w_R` and `w_B` are clamped to `[1/3, 3]`. Without this, a neutral thin
+//! bright line has energy in the colour-difference planes and chroma shrinkage
+//! removes it, tinting the line pink. An orthonormal
+//! Hadamard transform then separates luminance from three colour planes; its
+//! entries are all ±1/2, so unit white noise scaled by the weights has the
+//! same variance `nv = (w_R^2 + 1 + 1 + w_B^2) / 4` in every transformed
+//! plane. Each transformed plane is decomposed into five à trous wavelet
+//! scales (Starck, Fadili and Murtagh, IEEE TIP 2007) and shrunk with block
+//! Wiener shrinkage (Chen, Bui and Krzyzak, Pattern Recognition 2005) using
+//! thresholds scaled by `nv`. The inverse Hadamard transform divides the
+//! weights back out and is followed by a locally unbiased inverse that adds
+//! the variance removed by denoising back before squaring.
 //!
 //! The removed variance is measured in a 7x7 window as the mean squared
 //! difference `v` between the stabilised input `D` and the reconstructed plane `D^`:
@@ -27,6 +36,7 @@ use crate::f64_to_f32;
 use crate::model::{ChannelNoise, NoiseModel};
 use crate::mosaic::Channel;
 use crate::planes::{Plane, Planes};
+use crate::usize_to_f64;
 
 /// Normalised samples at or above this fraction of white are clipped and
 /// passed through unchanged. The EOS R7 blue channel saturates 7 to 11 codes
@@ -55,6 +65,10 @@ const TILE: usize = 256;
 
 /// Inverse area of the 7x7 variance window.
 const INV_VARIANCE_AREA: f32 = 1.0 / 49.0;
+
+/// Limits of the red and blue channel balance weights.
+const MIN_WEIGHT: f64 = 1.0 / 3.0;
+const MAX_WEIGHT: f64 = 3.0;
 
 /// Denoising strength from 0 (off) to 100 (full).
 ///
@@ -94,6 +108,67 @@ impl Strength {
 impl std::fmt::Display for Strength {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{}", self.percent())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Weights {
+    channel: [f32; 4],
+    noise_variance: f32,
+}
+
+impl Weights {
+    fn unity() -> Self {
+        Self {
+            channel: [1.0; 4],
+            noise_variance: 1.0,
+        }
+    }
+
+    fn from_planes(planes: &Planes, noise: &NoiseModel) -> Self {
+        let mut sums = [0.0_f64; 4];
+        let mut counts = [0usize; 4];
+        for (index, channel) in Channel::ALL.into_iter().enumerate() {
+            for &value in planes.get(channel).data() {
+                if value < CLIPPED {
+                    sums[index] += f64::from(value);
+                    counts[index] += 1;
+                }
+            }
+        }
+        let mut means = [0.0_f64; 4];
+        for (index, channel) in Channel::ALL.into_iter().enumerate() {
+            if counts[index] == 0 {
+                return Self::unity();
+            }
+            let mean = sums[index] / usize_to_f64(counts[index]);
+            if !mean.is_finite() || mean <= 0.0 {
+                return Self::unity();
+            }
+            let channel_noise = noise.get(channel);
+            let gain = channel_noise.gain();
+            let m = if gain > 0.0 {
+                mean / gain
+            } else {
+                let scaled = mean / channel_noise.read_noise();
+                scaled * scaled
+            };
+            if !m.is_finite() || m <= 0.0 {
+                return Self::unity();
+            }
+            means[index] = m;
+        }
+        let green = means[1].midpoint(means[2]);
+        if !green.is_finite() || green <= 0.0 {
+            return Self::unity();
+        }
+        let red = (green / means[0]).sqrt().clamp(MIN_WEIGHT, MAX_WEIGHT);
+        let blue = (green / means[3]).sqrt().clamp(MIN_WEIGHT, MAX_WEIGHT);
+        let noise_variance = (red * red + 2.0 + blue * blue) / 4.0;
+        Self {
+            channel: [f64_to_f32(red), 1.0, 1.0, f64_to_f32(blue)],
+            noise_variance: f64_to_f32(noise_variance),
+        }
     }
 }
 
@@ -139,13 +214,17 @@ impl Wavelet {
         let tile = tile.max(1);
         let width = planes.width();
         let height = planes.height();
-        let params = Channel::ALL.map(|channel| ChannelParams::from_noise(noise.get(channel)));
+        let weights = Weights::from_planes(planes, noise);
+        let params = Channel::ALL.map(|channel| {
+            ChannelParams::from_noise(noise.get(channel), weights.channel[channel.index()])
+        });
         let strengths = [self.luma, self.chroma, self.chroma, self.chroma];
         let mut out: [Vec<f32>; 4] = std::array::from_fn(|_| vec![0.0_f32; width * height]);
         let mut engine = Engine {
             planes,
             params,
             strengths,
+            noise_variance: weights.noise_variance,
             width,
             height,
             out: &mut out,
@@ -221,16 +300,20 @@ struct ChannelParams {
 }
 
 impl ChannelParams {
-    fn from_noise(noise: ChannelNoise) -> Self {
+    fn from_noise(noise: ChannelNoise, weight: f32) -> Self {
         let gain = noise.gain();
         let read_variance = noise.read_variance();
+        // The weight multiplies the stabilised plane before the Hadamard
+        // transform; folding its inverse into the inverse scales keeps the
+        // removed variance and unbiased inverse in the unscaled domain.
+        let weight = f64::from(weight);
         if gain > 0.0 {
             Self {
                 generalized: true,
                 gain: f64_to_f32(gain),
                 stabilise_offset: f64_to_f32(0.375 * gain * gain + read_variance),
-                stabilise_scale: f64_to_f32(2.0 / gain),
-                inverse_scale: f64_to_f32(0.25 * gain),
+                stabilise_scale: f64_to_f32(2.0 * weight / gain),
+                inverse_scale: f64_to_f32(0.25 * gain / (weight * weight)),
                 inverse_offset: f64_to_f32(0.375 * gain + read_variance / gain),
             }
         } else {
@@ -239,8 +322,8 @@ impl ChannelParams {
                 generalized: false,
                 gain: 0.0,
                 stabilise_offset: 0.0,
-                stabilise_scale: f64_to_f32(1.0 / sigma),
-                inverse_scale: f64_to_f32(sigma),
+                stabilise_scale: f64_to_f32(weight / sigma),
+                inverse_scale: f64_to_f32(sigma / weight),
                 inverse_offset: 0.0,
             }
         }
@@ -251,6 +334,7 @@ struct Engine<'a> {
     planes: &'a Planes,
     params: [ChannelParams; 4],
     strengths: [Strength; 4],
+    noise_variance: f32,
     width: usize,
     height: usize,
     out: &'a mut [Vec<f32>; 4],
@@ -270,11 +354,13 @@ impl Engine<'_> {
             planes,
             params,
             strengths,
+            noise_variance,
             width,
             height,
             out,
             ws,
         } = self;
+        let noise_variance = *noise_variance;
         let width = *width;
         let height = *height;
         let Workspace {
@@ -334,7 +420,7 @@ impl Engine<'_> {
             };
             for (plane, &strength) in works.iter_mut().zip(strengths.iter()) {
                 if strength.percent() != 0 {
-                    scratch.denoise_plane(plane, strength);
+                    scratch.denoise_plane(plane, strength, noise_variance);
                 }
             }
         }
@@ -429,14 +515,14 @@ struct WaveletScratch<'a> {
 }
 
 impl WaveletScratch<'_> {
-    fn denoise_plane(&mut self, plane: &mut [f32], strength: Strength) {
+    fn denoise_plane(&mut self, plane: &mut [f32], strength: Strength, noise_variance: f32) {
         let bw = self.bw;
         let bh = self.bh;
         let lambda = f64_to_f32(f64::from(strength.percent()) * 2.0 / 100.0);
         let thresholds: [f32; SCALES] = std::array::from_fn(|j| {
             let window = if j == 0 { 5.0_f32 } else { 7.0_f32 };
             let sigma = SIGMA[j];
-            lambda * sigma * sigma * window * window
+            lambda * noise_variance * sigma * sigma * window * window
         });
         let recon = Rect {
             x_lo: RECON_INSET,
@@ -856,7 +942,7 @@ mod tests {
             bw,
             bh,
         };
-        scratch.denoise_plane(&mut plane, Strength::new(0).expect("zero is valid"));
+        scratch.denoise_plane(&mut plane, Strength::new(0).expect("zero is valid"), 1.0);
         let recon = Rect {
             x_lo: RECON_INSET,
             x_hi: bw - RECON_INSET,
