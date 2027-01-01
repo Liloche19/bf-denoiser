@@ -10,6 +10,12 @@ bf-denoiser removes noise from your photos before they are demosaiced, where the
 
 Rust (stable, edition 2024, 1.89 or newer), as a Cargo workspace. [rawler](https://crates.io/crates/rawler) reads the RAW files and writes the DNG; the CLI uses clap. Later: rayon for multithreading, WebGPU for the GPU.
 
+## Install
+
+Download the archive for your system from the [Releases](https://github.com/Liloche19/bf-denoiser/releases) page, unpack it and run `bfd --help`. On Windows, run `bfd` from a terminal for now; a GUI and an installer come before 1.0.
+
+To build from source instead, follow the [Usage](#usage) commands below.
+
 ## Usage
 
 ```sh

@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "bfd-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "bfd-core",
@@ -168,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "bfd-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "bfd-io"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "bfd-core",
  "criterion",

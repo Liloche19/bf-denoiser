@@ -3,7 +3,9 @@ resolver = "3"
 members = ["crates/bfd-core", "crates/bfd-io", "crates/bfd-cli"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
+# Distributed as release binaries, not on crates.io (yet).
+publish = false
 edition = "2024"
 rust-version = "1.89"
 license = "LGPL-3.0-or-later"

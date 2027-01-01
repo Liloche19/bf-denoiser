@@ -25,6 +25,12 @@ allow = [
   "LGPL-3.0-or-later",
 ]
 
+# rawler declares the deprecated SPDX id "LGPL-2.1", which means LGPL-2.1-only.
+[[licenses.clarify]]
+crate = "rawler"
+expression = "LGPL-2.1-only"
+license-files = []
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
