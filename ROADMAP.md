@@ -28,12 +28,13 @@ What is planned, in order. Each milestone ends when its "done when" holds.
 10. **GUI**, a classic denoising tool with a before and after view.
 11. **Windows installer** (`.msi` or `.exe`) that installs the CLI and the GUI (v1.0.0).
    *Done when* someone who has never used a terminal can install bf-denoiser on Windows and denoise a RAW file from the GUI.
+12. **Package managers:** winget with the Windows installer, a Homebrew tap and an AUR package updated by the release CI, Flathub with the GUI. Linux packages are named `bf-denoiser`, because `bfd` is also the name of GNU binutils' library. crates.io is already done, since v0.1.0.
 
 ## After v1.0.0
 
-12. **Calibration library:** optional bias series per camera and ISO, read from the EXIF, to remove fixed-pattern noise and use the measured read noise.
-13. **Siril lights:** denoise calibrated FITS frames, color or mono.
-14. **Plugins**, starting with Siril.
+13. **Calibration library:** optional bias series per camera and ISO, read from the EXIF, to remove fixed-pattern noise and use the measured read noise.
+14. **Siril lights:** denoise calibrated FITS frames, color or mono.
+15. **Plugins**, starting with Siril.
 
 ## Later, optional
 
