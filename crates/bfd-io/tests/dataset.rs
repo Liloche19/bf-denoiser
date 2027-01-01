@@ -106,6 +106,92 @@ fn iso12800_cr3_black_levels_follow_masked_border_average() {
     );
 }
 
+#[test]
+fn white_level_is_the_sensor_saturation() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let mut cases = vec![
+        (dataset.join("eos70d/hautes-lumieres/IMG_6972.CR2"), 13_583),
+        (dataset.join("eos70d/hautes-lumieres/IMG_6973.CR2"), 15_303),
+        (dataset.join("eos70d/echelle-iso/IMG_6969.CR2"), 15_303),
+        (common::first_raw(&dataset, "eos70d/rafales/iso100"), 13_583),
+        (
+            common::first_raw(&dataset, "eos70d/rafales/iso1600"),
+            15_303,
+        ),
+        (
+            common::first_raw(&dataset, "eos70d/rafales/iso6400"),
+            15_303,
+        ),
+        (common::first_raw(&dataset, "rafales/iso100"), 16_383),
+        (common::first_raw(&dataset, "rafales/iso3200"), 16_383),
+        (common::first_raw(&dataset, "rafales/iso12800"), 16_383),
+        (common::first_raw(&dataset, "bias/iso800"), 16_383),
+    ];
+    for number in 271..=275 {
+        cases.push((
+            dataset.join(format!("hautes-lumieres/024A0{number}.CR3")),
+            16_383,
+        ));
+    }
+    for (path, expected) in cases {
+        let raw = decode(&path)
+            .unwrap_or_else(|error| panic!("cannot decode {}: {error}", path.display()));
+        assert_eq!(
+            raw.mosaic.format().white_level(),
+            expected,
+            "white level of {}",
+            path.display()
+        );
+        if let Some(masked) = &raw.masked {
+            assert_eq!(
+                masked.format().white_level(),
+                expected,
+                "masked white level of {}",
+                path.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn cr2_decodes_with_its_levels() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let path = dataset.join("eos70d/rafales/iso1600/IMG_6827.CR2");
+    let raw = decode(&path).expect("IMG_6827 CR2 should decode");
+    let mosaic = &raw.mosaic;
+    let format = mosaic.format();
+
+    assert_eq!(
+        (mosaic.width(), mosaic.height()),
+        (5496, 3670),
+        "CR2 mosaic dimensions"
+    );
+    assert_eq!(raw.metadata.origin(), (72, 38), "CR2 origin");
+    assert_eq!(format.cfa(), CfaPattern::Rggb, "CR2 CFA pattern");
+    assert_eq!(format.black_levels(), [2048; 4], "CR2 black levels");
+    assert_eq!(format.white_level(), 15_303, "CR2 white level");
+    assert_eq!(format.bit_depth(), 14, "CR2 bit depth");
+    assert_eq!(raw.metadata.model(), "EOS 70D", "CR2 model");
+
+    let masked = raw.masked.as_ref().expect("CR2 has a masked border");
+    assert_eq!(
+        (masked.width(), masked.height()),
+        (68, 3670),
+        "CR2 masked dimensions"
+    );
+    assert_eq!(
+        masked.format(),
+        format,
+        "CR2 masked format matches the mosaic"
+    );
+}
+
 fn difference_std(first: &Plane, second: &Plane) -> f64 {
     let count = f64::from(u32::try_from(first.data().len()).expect("plane length fits in u32"));
     let sum: f64 = first
@@ -240,6 +326,52 @@ fn cr3_to_dng_keeps_pixels_and_levels() {
 }
 
 #[test]
+fn cr2_to_dng_keeps_pixels_and_levels() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let cr2 = dataset.join("eos70d/rafales/iso1600/IMG_6827.CR2");
+    let original = decode(&cr2).expect("IMG_6827 CR2 should decode");
+    let dng = dir.path().join("iso1600.dng");
+    write_dng(
+        &dng,
+        &original.mosaic,
+        &original.metadata,
+        OutputBits::Original,
+    )
+    .expect("DNG should write");
+
+    let decoded = decode(&dng).expect("written DNG should decode");
+
+    assert_eq!(decoded.mosaic, original.mosaic, "mosaic round trip");
+    assert_eq!(
+        decoded.metadata.origin(),
+        original.metadata.origin(),
+        "origin round trip"
+    );
+    assert_eq!(decoded.mosaic.format().bit_depth(), 14, "decoded bit depth");
+    assert_eq!(
+        decoded.mosaic.format().white_level(),
+        15_303,
+        "decoded white level"
+    );
+    assert_eq!(
+        decoded.mosaic.format().black_levels(),
+        [2048; 4],
+        "decoded black levels"
+    );
+    assert_eq!(
+        decoded.metadata.default_crop(),
+        original.metadata.default_crop(),
+        "default crop"
+    );
+    assert_eq!(decoded.metadata.make(), "Canon", "make");
+    assert_eq!(decoded.metadata.model(), "EOS 70D", "model");
+}
+
+#[test]
 fn cr3_to_dng_16_bits() {
     let Some(dataset) = common::dataset() else {
         println!("skipped: BFD_DATASET is not set");
@@ -277,31 +409,44 @@ fn libraw_reads_the_same_pixels() {
         return;
     };
     let dir = tempfile::tempdir().expect("create temp dir");
-    let cr3 = common::first_raw(&dataset, "rafales/iso3200");
-    let original = decode(&cr3).expect("iso3200 CR3 should decode");
-    let dng = dir.path().join("iso3200.dng");
-    write_dng(
-        &dng,
-        &original.mosaic,
-        &original.metadata,
-        OutputBits::Original,
-    )
-    .expect("DNG should write");
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/compare_libraw.py");
+    let cases = [
+        common::first_raw(&dataset, "rafales/iso3200"),
+        dataset.join("eos70d/rafales/iso1600/IMG_6827.CR2"),
+        dataset.join("eos70d/hautes-lumieres/IMG_6972.CR2"),
+    ];
 
-    let output = Command::new(&python)
-        .arg(&script)
-        .arg(&cr3)
-        .arg(&dng)
-        .output()
-        .expect("run compare_libraw.py");
+    for (index, raw_path) in cases.iter().enumerate() {
+        let original = decode(raw_path)
+            .unwrap_or_else(|error| panic!("cannot decode {}: {error}", raw_path.display()));
+        let dng = dir.path().join(format!("case{index}.dng"));
+        write_dng(
+            &dng,
+            &original.mosaic,
+            &original.metadata,
+            OutputBits::Original,
+        )
+        .expect("DNG should write");
 
-    assert!(
-        output.status.success(),
-        "compare_libraw.py failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    println!("{}", String::from_utf8_lossy(&output.stdout));
+        let output = Command::new(&python)
+            .arg(&script)
+            .arg(raw_path)
+            .arg(&dng)
+            .output()
+            .expect("run compare_libraw.py");
+
+        assert!(
+            output.status.success(),
+            "compare_libraw.py failed for {}: {}",
+            raw_path.display(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        println!(
+            "{}: {}",
+            raw_path.display(),
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
 }
 
 fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {

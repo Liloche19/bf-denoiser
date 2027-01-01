@@ -10,6 +10,7 @@ use rawler::rawimage::{CFAConfig, RawImageData, RawPhotometricInterpretation};
 use rawler::rawsource::RawSource;
 
 use crate::error::Error;
+use crate::white;
 
 /// A decoded RAW file: the active-area mosaic and what is needed to write it back as a DNG.
 #[derive(Debug, Clone)]
@@ -18,8 +19,8 @@ pub struct RawImage {
     pub mosaic: Mosaic,
     /// The masked optical-black columns left of the image area, as a mosaic
     /// with the same CFA phase and the same format (levels) as `mosaic`; `None`
-    /// when the file has no usable masked border (only Canon CR3 is read for
-    /// now).
+    /// when the file has no usable masked border (only Canon CR2 and CR3 are
+    /// read for now).
     pub masked: Option<Mosaic>,
     /// Camera metadata and sensor frame.
     pub metadata: Metadata,
@@ -169,18 +170,17 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
 
     let area = mosaic_area(&frame);
     let (origin_x, origin_y, width, height) = area;
-    let format = mosaic_format(path, &frame, frame_samples, config, format_hint, area)?;
+    validate_mosaic_area(path, &frame, area)?;
+    let format = mosaic_format(
+        path,
+        &frame,
+        frame_samples,
+        config,
+        format_hint,
+        area,
+        &exif,
+    )?;
 
-    let fits = origin_x
-        .checked_add(width)
-        .zip(origin_y.checked_add(height))
-        .is_some_and(|(right, bottom)| right <= frame.width && bottom <= frame.height);
-    if !fits {
-        return Err(unsupported(
-            path,
-            "mosaic area does not fit inside the decoded frame".to_owned(),
-        ));
-    }
     let Some(capacity) = width.checked_mul(height) else {
         return Err(Error::Mosaic {
             path: path.to_path_buf(),
@@ -210,6 +210,26 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
             bit_depth: format.bit_depth(),
         },
     })
+}
+
+fn validate_mosaic_area(
+    path: &Path,
+    frame: &rawler::RawImage,
+    area: (usize, usize, usize, usize),
+) -> Result<(), Error> {
+    let (origin_x, origin_y, width, height) = area;
+    let fits = origin_x
+        .checked_add(width)
+        .zip(origin_y.checked_add(height))
+        .is_some_and(|(right, bottom)| right <= frame.width && bottom <= frame.height);
+    if fits {
+        Ok(())
+    } else {
+        Err(unsupported(
+            path,
+            "mosaic area does not fit inside the decoded frame".to_owned(),
+        ))
+    }
 }
 
 fn extend_cr3_active_area(frame: &mut rawler::RawImage, format_hint: FormatHint) {
@@ -248,11 +268,12 @@ fn mosaic_format(
     config: &CFAConfig,
     format_hint: FormatHint,
     area: (usize, usize, usize, usize),
+    exif: &RawMetadata,
 ) -> Result<MosaicFormat, Error> {
     let (origin_x, origin_y, _, _) = area;
     let cfa = config.cfa.shift(origin_x, origin_y);
     let pattern = cfa_pattern(path, &cfa, &config.colors.colors)?;
-    let masked = if format_hint == FormatHint::CR3 {
+    let masked = if has_masked_border(format_hint) {
         masked_black_levels(path, frame, samples, pattern, area)?
     } else {
         None
@@ -288,12 +309,25 @@ fn mosaic_format(
     } else {
         raw_white
     };
-    let white_level = u16::try_from(raw_white).map_err(|_| {
+    let metadata_white = u16::try_from(raw_white).map_err(|_| {
         unsupported(
             path,
             format!("white level {raw_white} does not fit in 16 bits"),
         )
     })?;
+    let white_level = if has_masked_border(format_hint) {
+        let max_code = u16::try_from((1u32 << bit_depth) - 1).map_err(|_| {
+            unsupported(
+                path,
+                format!("maximum sample for {bit_depth} bits does not fit in 16 bits"),
+            )
+        })?;
+        let histograms = white::channel_histograms(samples, frame.width, area, pattern, max_code);
+        let iso = white::exif_iso(&exif.exif);
+        white::resolve_white_level(&histograms, metadata_white, &exif.model, iso, max_code)
+    } else {
+        metadata_white
+    };
 
     MosaicFormat::new(pattern, black_levels, white_level, bit_depth).map_err(|source| {
         Error::Mosaic {
@@ -377,12 +411,17 @@ fn black_levels(
     Ok(levels)
 }
 
+/// Returns whether the format has a masked optical-black border that is read.
+fn has_masked_border(format_hint: FormatHint) -> bool {
+    matches!(format_hint, FormatHint::CR2 | FormatHint::CR3)
+}
+
 /// Extracts the masked optical-black columns left of the image area.
 ///
 /// The strip starts at the smallest column at least 2 with the image's column
 /// parity, so it has the image's CFA phase and an even width, and covers the
-/// image rows. Only CR3 files are read; it is `None` when the strip is narrower
-/// than 32 pixels.
+/// image rows. Only Canon CR2 and CR3 files are read; it is `None` when the
+/// strip is narrower than 32 pixels.
 fn masked_mosaic(
     path: &Path,
     frame: &rawler::RawImage,
@@ -391,7 +430,7 @@ fn masked_mosaic(
     format: MosaicFormat,
     area: (usize, usize, usize, usize),
 ) -> Result<Option<Mosaic>, Error> {
-    if format_hint != FormatHint::CR3 {
+    if !has_masked_border(format_hint) {
         return Ok(None);
     }
     let (origin_x, origin_y, _, height) = area;
@@ -427,11 +466,11 @@ fn masked_mosaic(
 
 /// Averages the masked left border per CFA channel, truncating the quotient.
 ///
-/// `LibRaw` computes CR3 black levels from the masked-border samples and divides
-/// each channel's sum by its count with integer arithmetic, so the fractional
-/// average is truncated toward zero rather than rounded (matching `LibRaw`'s
-/// `black_level_per_channel`). The border is inset by two pixels and spans the
-/// active rows, as in `LibRaw`'s masked-pixel average.
+/// `LibRaw` computes CR2 and CR3 black levels from the masked-border samples and
+/// divides each channel's sum by its count with integer arithmetic, so the
+/// fractional average is truncated toward zero rather than rounded (matching
+/// `LibRaw`'s `black_level_per_channel`). The border is inset by two pixels and
+/// spans the active rows, as in `LibRaw`'s masked-pixel average.
 fn masked_black_levels(
     path: &Path,
     frame: &rawler::RawImage,

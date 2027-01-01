@@ -302,6 +302,10 @@ fn prepare_frame(
     let (origin_x, origin_y, area_width, area_height) = mosaic_area(&metadata.frame);
     let shift = out_bits - metadata.bit_depth;
     let mut frame = metadata.frame.clone();
+    // rawler fills these from the camera database, where they can overlap the
+    // active area; LibRaw would recompute different black levels from stale
+    // MaskedAreas instead of the BlackLevel tag we write.
+    frame.blackareas.clear();
     {
         let RawImageData::Integer(samples) = &mut frame.data else {
             return Err(mismatch(

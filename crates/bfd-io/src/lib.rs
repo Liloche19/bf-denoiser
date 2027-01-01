@@ -6,6 +6,7 @@
 mod decode;
 mod dng;
 mod error;
+mod white;
 
 pub use decode::{CropArea, Metadata, RawImage, decode};
 pub use dng::{DngOptions, OutputBits, PreviewMode, write_dng, write_dng_with_options};
