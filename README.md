@@ -21,7 +21,7 @@ cargo build --release
 
 Open the DNG in your RAW editor like any other photo, and turn its own noise reduction off.
 
-`--luma` and `--chroma` go from 0 (off) to 100 (strongest) and default to 50 and 75. The defaults leave a little natural grain; lower `--luma` if you want more of it, raise it for a smoother picture. `--luma 0 --chroma 0` keeps the raw pixels as they are. `--algo` picks the algorithm; `wavelet` is the only one today.
+`--luma` and `--chroma` go from 0 (off) to 100 (strongest) and default to 35 and 50. The defaults leave a little natural grain; lower `--luma` if you want more of it, raise it for a smoother picture. `--luma 0 --chroma 0` keeps the raw pixels as they are. `--algo` picks the algorithm; `wavelet` is the only one today.
 
 With several inputs or a pattern, `-o` is a directory (created if needed) and each photo keeps its name with a `.dng` extension. If one photo fails, the others are still processed and the command ends with an error. bfd refuses to overwrite any of its inputs, but it does replace an older output with the same name.
 

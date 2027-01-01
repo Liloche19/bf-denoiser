@@ -290,7 +290,7 @@ fn default_strengths_match_explicit_defaults_and_other_strength_differs() {
     assert_success(&denoise(
         &[input.as_path()],
         &explicit_output,
-        &["--luma", "50", "--chroma", "75"],
+        &["--luma", "35", "--chroma", "50"],
     ));
     assert_success(&denoise(
         &[input.as_path()],
@@ -301,7 +301,7 @@ fn default_strengths_match_explicit_defaults_and_other_strength_differs() {
     let default = decoded_mosaic(&default_output);
     let explicit = decoded_mosaic(&explicit_output);
     let other = decoded_mosaic(&other_output);
-    assert_eq!(default, explicit, "default strengths should match 50/75");
+    assert_eq!(default, explicit, "default strengths should match 35/50");
     assert_ne!(default, other, "25/50 should give a different result");
 }
 
@@ -515,8 +515,8 @@ fn help_lists_denoise_first_and_shows_defaults() {
         "--luma",
         "--chroma",
         "--algo",
+        "[default: 35]",
         "[default: 50]",
-        "[default: 75]",
         "[default: wavelet]",
     ] {
         assert!(

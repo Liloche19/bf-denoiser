@@ -93,7 +93,7 @@ fn check_series(dataset: &Path, series: &str, limit: Option<usize>) {
         let value = score(&denoised, &reference);
         println!(
             "{:<22} {:>10.2} {:>8.4}",
-            "luma 50 chroma 75", value.psnr, value.ssim
+            "luma 35 chroma 50", value.psnr, value.ssim
         );
         value
     };

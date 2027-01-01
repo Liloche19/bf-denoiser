@@ -179,7 +179,7 @@ impl Weights {
 /// from three colour differences. Each of these planes is decomposed into five
 /// à trous wavelet scales and every coefficient `d` of scale `j` becomes
 /// `d * max(0, 1 - lambda * sigma_j^2 / e)`, with `e` the mean of `d^2` around
-/// it and `lambda = 2 * strength / 100`. The default is luma 50 and chroma 75.
+/// it and `lambda = 2 * strength / 100`. The default is luma 35 and chroma 50 (chosen by the owner on real R7 photos).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wavelet {
     luma: Strength,
@@ -188,9 +188,9 @@ pub struct Wavelet {
 
 impl Wavelet {
     /// Default luminance strength.
-    pub const DEFAULT_LUMA: Strength = Strength(50);
+    pub const DEFAULT_LUMA: Strength = Strength(35);
     /// Default chrominance strength.
-    pub const DEFAULT_CHROMA: Strength = Strength(75);
+    pub const DEFAULT_CHROMA: Strength = Strength(50);
 
     /// Creates a denoiser with the given luminance and colour strengths.
     pub fn new(luma: Strength, chroma: Strength) -> Self {
@@ -850,8 +850,8 @@ mod tests {
         let wavelet = Wavelet::default();
         assert_eq!(wavelet.luma(), Wavelet::DEFAULT_LUMA);
         assert_eq!(wavelet.chroma(), Wavelet::DEFAULT_CHROMA);
-        assert_eq!(wavelet.luma().percent(), 50);
-        assert_eq!(wavelet.chroma().percent(), 75);
+        assert_eq!(wavelet.luma().percent(), 35);
+        assert_eq!(wavelet.chroma().percent(), 50);
     }
 
     fn apply_hadamard(values: [f32; 4]) -> [f32; 4] {
