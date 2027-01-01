@@ -46,6 +46,16 @@ Two more commands help to check files:
 
 `bfd noise` prints, for each channel, the read noise and the shot-noise gain in ADU, and the signal range and number of signal levels behind the estimate. On Canon CR3 and CR2 the read noise comes from the sensor's masked border.
 
+## Documentation
+
+Technical pages explain how each part works and why it is built that way.
+
+- [Pipeline](docs/technical/pipeline.md): the path of a photo through `bfd denoise`.
+- [File handling](docs/technical/file-handling.md): RAW decoding, black and white levels, and DNG output.
+- [Noise model](docs/technical/noise-model.md): estimating noise from one photo and variance stabilisation.
+- [Wavelet denoiser](docs/technical/wavelet-denoiser.md): balancing, wavelets, shrinkage and quality.
+- [Supported cameras](docs/cameras.md): what we checked and how to help verify a camera.
+
 ## Layout
 
 - `crates/bfd-core`: the denoising core (no file access)
