@@ -162,6 +162,7 @@ dependencies = [
  "bfd-core",
  "bfd-io",
  "clap",
+ "glob",
  "tempfile",
 ]
 

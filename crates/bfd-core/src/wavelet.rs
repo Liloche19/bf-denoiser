@@ -91,6 +91,12 @@ impl Strength {
     }
 }
 
+impl std::fmt::Display for Strength {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", self.percent())
+    }
+}
+
 /// À trous wavelet shrinkage with separate luminance and colour strengths.
 ///
 /// The channels are stabilised with the generalized Anscombe transform, then

@@ -1,4 +1,4 @@
-//! End-to-end tests for the provisional `bfd convert` command.
+//! End-to-end tests for `bfd convert`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -172,7 +172,7 @@ fn refuses_to_overwrite_its_input() {
 }
 
 #[test]
-fn help_says_convert_is_provisional() {
+fn help_describes_the_convert_command() {
     let result = Command::new(env!("CARGO_BIN_EXE_bfd"))
         .args(["convert", "--help"])
         .output()
@@ -181,8 +181,8 @@ fn help_says_convert_is_provisional() {
     assert!(result.status.success(), "convert --help should succeed");
     let stdout = String::from_utf8_lossy(&result.stdout);
     assert!(
-        stdout.contains("provisional"),
-        "help should say provisional: {stdout:?}"
+        !stdout.contains("provisional"),
+        "help should not say provisional: {stdout:?}"
     );
     assert!(
         stdout.contains("--bits"),
