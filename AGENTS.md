@@ -38,6 +38,8 @@ cargo bench -p bfd-core                                  # split, merge, PSNR, S
 BFD_DATASET=~/datasets/bf-denoiser cargo bench -p bfd-io # decode and DNG write
 ```
 
+Technical documentation lives in `docs/technical/`, written for humans (load `humanizer`): what each part does, why it was designed that way, the formulas with their references, and the measured numbers. Write or update it in the same pull request as the code it describes, never as a separate catch-up task. A reader who knows Rust but not this project should understand a module from its page without reading the code first.
+
 When a camera, a format or a dataset series is added, or a dataset test starts or stops covering one, update `docs/cameras.md` in the same pull request.
 
 Benchmarks use criterion and run locally only; CI compiles them through clippy but never runs them.
@@ -50,6 +52,7 @@ crates/
   bfd-io/     File I/O: RAW decoding and DNG writing with rawler (LGPL-2.1), metadata passthrough.
   bfd-cli/    The `bfd` binary, a thin layer over the two crates above.
 docs/            User documentation. cameras.md lists the supported cameras.
+docs/technical/  Technical documentation, one page per part (pipeline, noise model, denoiser, file handling).
 scripts/         Helper scripts for local checks (compare_libraw.py).
 .agents/skills/  Agent skills (source of truth). .claude/skills links here; OpenCode and Codex read .agents/skills.
 ROADMAP.md       What comes next, milestone by milestone.
