@@ -5,20 +5,24 @@
 
 mod anscombe;
 mod burst;
+mod denoise;
 mod estimate;
 mod model;
 mod mosaic;
 mod noise;
 mod planes;
 mod quality;
+mod wavelet;
 
 pub use burst::BurstAverage;
+pub use denoise::Denoiser;
 pub use estimate::{NoiseEstimate, ReadNoiseSource, estimate_noise};
 pub use model::{AduNoise, ChannelNoise, NoiseError, NoiseModel};
 pub use mosaic::{CfaPattern, Channel, Mosaic, MosaicError, MosaicFormat};
 pub use noise::PoissonGaussian;
 pub use planes::{Plane, Planes};
 pub use quality::{psnr, ssim};
+pub use wavelet::{Strength, StrengthError, Wavelet};
 
 #[expect(
     clippy::as_conversions,
