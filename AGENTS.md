@@ -76,7 +76,7 @@ Later milestones add crates (`bfd-calib`, `bfd-gpu`, `bfd-capi`, `bfd-gui`); see
 
 - Two long-lived branches: `main` holds the last release (stable), `dev` the next one (not yet tested by hand). Work happens on branches from `dev` named after the commit type (`feat/…`, `fix/…`, `perf/…`, `refactor/…`, `docs/…`, `chore/…`, `test/…`) and comes back through pull requests to `dev`.
 - Commit messages follow Conventional Commits, `type(scope): message`, in English. CI lints them; `git config core.hooksPath .githooks` checks them locally.
-- Never push to `main`. Releases are squash-merged from `dev` with a conventional title (`chore(release): …`), then tagged `vX.Y.Z`.
+- Never push to `main`. Releases are squash-merged from `dev` with a conventional title (`chore(release): …`), then tagged `vX.Y.Z` on `main`. Pushing the tag builds the binaries and publishes the GitHub release (`.github/workflows/release.yml`).
 
 ## Skills
 
