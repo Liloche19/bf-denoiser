@@ -83,7 +83,7 @@ Gain:
 
 The ISO 100 gain is 1.3 to 1.5 times too high: pixels do not all respond equally, and leftover texture adds energy. Everything else is within 0.9 to 1.16 of the reference.
 
-The 70D has a bias series at each ISO of its bursts, so both references are independent of the photo. The values are printed by the dataset test, which also takes the read noise from the masked border:
+The 70D has a bias series at each ISO of its bursts, so its read noise references do not depend on the border. These values are printed by the dataset test:
 
 | ISO | Value | R estimate / reference | G1 estimate / reference | G2 estimate / reference | B estimate / reference |
 | --- | --- | --- | --- | --- | --- |
