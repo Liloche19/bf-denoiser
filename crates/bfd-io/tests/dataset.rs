@@ -41,6 +41,30 @@ fn iso100_cr3_decodes_with_its_levels() {
     );
     assert_eq!(raw.metadata.make(), "Canon", "iso100 make");
     assert_eq!(raw.metadata.model(), "EOS R7", "iso100 model");
+
+    let masked = raw.masked.as_ref().expect("iso100 CR3 has a masked border");
+    assert_eq!(
+        (masked.width(), masked.height()),
+        (140, 4660),
+        "iso100 masked dimensions"
+    );
+    assert_eq!(
+        masked.format(),
+        mosaic.format(),
+        "iso100 masked format matches the mosaic"
+    );
+    let count =
+        f64::from(u32::try_from(masked.samples().len()).expect("masked border length fits in u32"));
+    let sum: f64 = masked
+        .samples()
+        .iter()
+        .map(|&sample| f64::from(sample))
+        .sum();
+    let mean = sum / count;
+    assert!(
+        (mean - 511.0).abs() <= 1.0,
+        "iso100 masked mean {mean:.3} should be within 1 ADU of 511"
+    );
 }
 
 #[test]
