@@ -32,6 +32,10 @@ panic = "abort"
 [profile.dev.package.rawler]
 opt-level = 3
 
+# Same for the denoiser: the dataset tests run it on full-size photos.
+[profile.dev.package.bfd-core]
+opt-level = 3
+
 # Lints adapted from BeautifulRust (https://github.com/morganlinton/BeautifulRust, MIT).
 # CI runs clippy with -D warnings. Silence a lint locally with
 # #[expect(clippy::..., reason = "...")], never with #[allow].
