@@ -57,7 +57,8 @@ jobs:
           cp README.md CHANGELOG.md COPYING COPYING.LESSER dist/
           archive="bfd-$GITHUB_REF_NAME-$TARGET.$EXT"
           if [ "$EXT" = "zip" ]; then
-            (cd dist && tar -a -cf "../$archive" ./*)
+            # Git Bash's tar ignores -a and would write a tar named .zip; 7-Zip is on the Windows runners.
+            (cd dist && 7z a -tzip "../$archive" ./* >/dev/null)
           else
             (cd dist && tar -czf "../$archive" ./*)
           fi
