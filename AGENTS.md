@@ -10,13 +10,13 @@ Requires Rust stable (see `rust-toolchain.toml`). The MSRV is 1.89 (`rust-versio
 
 ```sh
 cargo build --workspace
-cargo run -p bfd-cli -- --help          # the `bfd` command
+cargo run -p bf-denoiser -- --help          # the `bfd` command
 cargo fmt --all                          # format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run --release -p bfd-cli -- denoise -i in.CR3 -o out.dng   # --luma, --chroma; -i also takes a pattern
-cargo run -p bfd-cli -- convert in.CR3 -o out.dng   # no denoising
-cargo run -p bfd-cli -- noise in.CR3          # noise report
+cargo run --release -p bf-denoiser -- denoise -i in.CR3 -o out.dng   # --luma, --chroma; -i also takes a pattern
+cargo run -p bf-denoiser -- convert in.CR3 -o out.dng   # no denoising
+cargo run -p bf-denoiser -- noise in.CR3          # noise report
 ```
 
 Before committing, run `cargo fmt --all`, then clippy with `-D warnings` and `cargo test --workspace`; all must pass. CI (`.github/workflows/ci.yml`) runs the same on every push and pull request to `dev` and `main`, and adds `cargo deny check`, rustdoc with `-D warnings` and an MSRV build on pull requests to `main`.

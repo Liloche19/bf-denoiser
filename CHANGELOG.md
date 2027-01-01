@@ -4,6 +4,8 @@ All notable changes to bf-denoiser. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+- Published on crates.io: `cargo install bf-denoiser` installs `bfd`; the libraries are `bfd-core` and `bfd-io`. The command line crate is now named `bf-denoiser`.
+
 ## [0.1.0] - 2027-01-01
 
 - `bfd denoise -i photo.CR3 -o photo.dng [--luma 0..100] [--chroma 0..100] [--algo wavelet]`, the first denoiser: à trous wavelets on the Bayer mosaic, with separate strengths for luminance and color noise. It takes one file, several files or a quoted pattern, and never overwrites an input.

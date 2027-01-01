@@ -1,13 +1,15 @@
 [package]
-name = "bfd-cli"
+name = "bf-denoiser"
 description = "The bfd command line tool: a blazingly fast RAW denoiser."
 version.workspace = true
-publish.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
 
 [[bin]]
 name = "bfd"
@@ -15,8 +17,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
-bfd-core = { path = "../bfd-core" }
-bfd-io = { path = "../bfd-io" }
+bfd-core.workspace = true
+bfd-io.workspace = true
 clap.workspace = true
 glob.workspace = true
 

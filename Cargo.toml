@@ -2,14 +2,23 @@
 resolver = "3"
 members = ["crates/bfd-core", "crates/bfd-io", "crates/bfd-cli"]
 
+[workspace.dependencies.bfd-core]
+path = "crates/bfd-core"
+version = "0.1.0"
+
+[workspace.dependencies.bfd-io]
+path = "crates/bfd-io"
+version = "0.1.0"
+
+
 [workspace.package]
 version = "0.1.0"
-# Distributed as release binaries, not on crates.io (yet).
-publish = false
 edition = "2024"
 rust-version = "1.89"
 license = "LGPL-3.0-or-later"
 repository = "https://github.com/Liloche19/bf-denoiser"
+keywords = ["denoise", "raw", "photography", "dng", "noise-reduction"]
+categories = ["multimedia::images", "command-line-utilities"]
 authors = ["Lilian Locher <lilian.locher@epitech.eu>"]
 
 [workspace.dependencies]

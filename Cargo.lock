@@ -155,7 +155,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "bfd-cli"
+name = "bf-denoiser"
 version = "0.1.0"
 dependencies = [
  "anyhow",
