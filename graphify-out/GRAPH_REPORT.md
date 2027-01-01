@@ -1,17 +1,17 @@
 # Graph Report - bf-denoiser  (2027-01-01)
 
 ## Corpus Check
-- 56 files · ~41,620 words
+- 60 files · ~48,309 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: .toml 4, (none) 3)
 
 ## Summary
-- 855 nodes · 2026 edges · 30 communities (25 shown, 5 thin omitted)
+- 896 nodes · 2101 edges · 42 communities (35 shown, 7 thin omitted)
 - Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 121 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a35b95c0`
+- Built from commit: `9235dddf`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -40,15 +40,26 @@
 - Planes
 - bfd-cli/src/denoise.rs
 - white.rs
-- usize_to_f64
+- anscombe.rs
 - format_strategy
 - bfd-core/README.md
 - bfd-io/README.md
+- Wavelet denoiser
+- .denoise_tiled
+- src/noise.rs
+- File handling
+- Noise model
+- bf-denoiser
+- Contributing
+- Roadmap
+- Camera support
+- Pipeline
+- .from_planes
 
 ## God Nodes (most connected - your core abstractions)
 1. `Planes` - 50 edges
-2. `Mosaic` - 43 edges
-3. `Plane` - 43 edges
+2. `Plane` - 43 edges
+3. `Mosaic` - 43 edges
 4. `decode()` - 43 edges
 5. `MosaicError` - 37 edges
 6. `MosaicFormat` - 37 edges
@@ -58,40 +69,40 @@
 10. `usize_to_f64()` - 24 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `collect_blocks()` --calls--> `usize_to_f64()`  [INFERRED]
-  crates/bfd-core/src/estimate.rs → crates/bfd-core/src/cast.rs
-- `dark_read_variance()` --calls--> `usize_to_f64()`  [INFERRED]
-  crates/bfd-core/src/estimate.rs → crates/bfd-core/src/cast.rs
-- `estimate_channel()` --calls--> `usize_to_f64()`  [INFERRED]
-  crates/bfd-core/src/estimate.rs → crates/bfd-core/src/cast.rs
-- `fit_levels()` --calls--> `usize_to_f64()`  [INFERRED]
-  crates/bfd-core/src/estimate.rs → crates/bfd-core/src/cast.rs
-- `mean_and_variance()` --calls--> `usize_to_f64()`  [INFERRED]
-  crates/bfd-core/src/noise.rs → crates/bfd-core/src/cast.rs
+- `Command` --references--> `DenoiseArgs`  [INFERRED]
+  crates/bfd-cli/src/main.rs → crates/bfd-cli/src/denoise.rs
+- `decoded_mosaic()` --calls--> `decode()`  [INFERRED]
+  crates/bfd-cli/tests/denoise.rs → crates/bfd-io/src/decode.rs
+- `round_trip()` --calls--> `decode()`  [INFERRED]
+  crates/bfd-io/tests/dng_synthetic.rs → crates/bfd-io/src/decode.rs
+- `average_frames()` --calls--> `decode()`  [INFERRED]
+  crates/bfd-io/tests/quality_dataset.rs → crates/bfd-io/src/decode.rs
+- `score()` --calls--> `psnr()`  [INFERRED]
+  crates/bfd-io/tests/quality_dataset.rs → crates/bfd-core/src/quality.rs
 
 ## Import Cycles
 - 1-file cycle: `crates/bfd-core/src/planes.rs -> crates/bfd-core/src/planes.rs`
+- 2-file cycle: `crates/bfd-core/src/estimate.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/estimate.rs`
+- 2-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/noise.rs -> crates/bfd-core/src/lib.rs`
+- 2-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/wavelet.rs -> crates/bfd-core/src/lib.rs`
 - 2-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/model.rs -> crates/bfd-core/src/lib.rs`
 - 2-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/mosaic.rs -> crates/bfd-core/src/lib.rs`
-- 2-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/noise.rs -> crates/bfd-core/src/lib.rs`
 - 2-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/quality.rs -> crates/bfd-core/src/lib.rs`
-- 2-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/wavelet.rs -> crates/bfd-core/src/lib.rs`
 - 2-file cycle: `crates/bfd-core/src/burst.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/burst.rs`
-- 2-file cycle: `crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/channel.rs`
-- 2-file cycle: `crates/bfd-core/src/estimate.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/estimate.rs`
 - 2-file cycle: `crates/bfd-io/src/decode.rs -> crates/bfd-io/src/lib.rs -> crates/bfd-io/src/decode.rs`
+- 2-file cycle: `crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/channel.rs`
 - 3-file cycle: `crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/error.rs -> crates/bfd-core/src/channel.rs`
-- 3-file cycle: `crates/bfd-core/src/burst.rs -> crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/burst.rs`
-- 3-file cycle: `crates/bfd-core/src/burst.rs -> crates/bfd-core/src/mosaic.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/burst.rs`
-- 3-file cycle: `crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/estimate.rs -> crates/bfd-core/src/channel.rs`
-- 3-file cycle: `crates/bfd-core/src/estimate.rs -> crates/bfd-core/src/model.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/estimate.rs`
-- 3-file cycle: `crates/bfd-core/src/estimate.rs -> crates/bfd-core/src/mosaic.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/estimate.rs`
-- 3-file cycle: `crates/bfd-core/src/estimate.rs -> crates/bfd-core/src/noise.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/estimate.rs`
+- 3-file cycle: `crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/planes.rs -> crates/bfd-core/src/channel.rs`
+- 3-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/wavelet.rs -> crates/bfd-core/src/noise.rs -> crates/bfd-core/src/lib.rs`
+- 3-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/wavelet.rs -> crates/bfd-core/src/model.rs -> crates/bfd-core/src/lib.rs`
+- 3-file cycle: `crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/wavelet.rs -> crates/bfd-core/src/channel.rs`
 - 3-file cycle: `crates/bfd-core/src/denoise.rs -> crates/bfd-core/src/model.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/denoise.rs`
 - 3-file cycle: `crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/model.rs -> crates/bfd-core/src/channel.rs`
 - 3-file cycle: `crates/bfd-core/src/lib.rs -> crates/bfd-core/src/model.rs -> crates/bfd-core/src/mosaic.rs -> crates/bfd-core/src/lib.rs`
+- 3-file cycle: `crates/bfd-core/src/burst.rs -> crates/bfd-core/src/channel.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/burst.rs`
+- 3-file cycle: `crates/bfd-core/src/burst.rs -> crates/bfd-core/src/mosaic.rs -> crates/bfd-core/src/lib.rs -> crates/bfd-core/src/burst.rs`
 
-## Communities (30 total, 5 thin omitted)
+## Communities (42 total, 7 thin omitted)
 
 ### Community 0 - "ci.yml"
 Cohesion: 0.06
@@ -106,8 +117,8 @@ Cohesion: 0.08
 Nodes (17): cfa_name(), frame_black_levels(), MAX_BIT_DEPTH, max_sample(), Metadata, MIN_LJPEG_BIT_DEPTH, mismatch(), prepare_frame() (+9 more)
 
 ### Community 3 - "AGENTS.md"
-Cohesion: 0.06
-Nodes (31): Commands, Dataset tests and benchmarks, Design rules, Git, Layout, Skills, Testing (TDD), Commit messages (+23 more)
+Cohesion: 0.25
+Nodes (7): Commands, Dataset tests and benchmarks, Design rules, Git, Layout, Skills, Testing (TDD)
 
 ### Community 4 - "MosaicFormat"
 Cohesion: 0.05
@@ -122,8 +133,8 @@ Cohesion: 0.14
 Nodes (14): write_input(), convert(), convert_bits_16_shifts_losslessly(), convert_no_preview_writes_a_valid_dng(), convert_rejects_other_bit_depths(), convert_writes_an_identical_dng(), missing_input_is_an_error_not_a_panic(), refuses_to_overwrite_its_input() (+6 more)
 
 ### Community 7 - "estimate.rs"
-Cohesion: 0.06
-Nodes (57): estimate_raw_noise(), Channel, .ALL, channel_at_matches_all_cfa_tiles(), B, G1, G2, R (+49 more)
+Cohesion: 0.05
+Nodes (65): gaussian_limit_is_linear(), unstabilise_returns_zero_for_non_positive_or_non_finite_inputs(), unstabilise_returns_zero_up_to_the_closed_form_root(), Channel, .ALL, channel_at_matches_all_cfa_tiles(), B, G1 (+57 more)
 
 ### Community 8 - "steps"
 Cohesion: 0.06
@@ -134,8 +145,8 @@ Cohesion: 0.50
 Nodes (3): [0.1.0] - 2027-01-01, Changelog, [Unreleased]
 
 ### Community 13 - "Planes"
-Cohesion: 0.09
-Nodes (30): clean_planes(), NOISE_MODELS, smooth_ramp(), synthetic_scene(), coordinate(), MODELS, MOSAIC_HEIGHT, MOSAIC_WIDTH (+22 more)
+Cohesion: 0.15
+Nodes (15): clean_planes(), NOISE_MODELS, smooth_ramp(), synthetic_scene(), blocks_are_clipped_at_ninety_eight_percent_of_white(), blocks_below_the_clip_fraction_are_kept(), collect_blocks(), Plane (+7 more)
 
 ### Community 14 - "decode.rs"
 Cohesion: 0.09
@@ -146,27 +157,27 @@ Cohesion: 1.00
 Nodes (3): bf-denoiser, bfd-core, bfd-io
 
 ### Community 16 - "bfd-core/src/lib.rs"
-Cohesion: 0.14
-Nodes (26): main(), MOSAIC_HEIGHT, MOSAIC_WIDTH, PLANE_HEIGHT, PLANE_WIDTH, synthetic_mosaic(), synthetic_plane(), check_same_size() (+18 more)
+Cohesion: 0.08
+Nodes (35): coordinate(), MODELS, MOSAIC_HEIGHT, MOSAIC_WIDTH, noisy_planes(), PLANE_HEIGHT, PLANE_WIDTH, main() (+27 more)
 
 ### Community 17 - "wavelet.rs"
-Cohesion: 0.06
-Nodes (41): add_region(), apply_hadamard(), ChannelParams, CLIPPED, default_wavelet_uses_documented_strengths(), difference(), Engine, hadamard_exact_small_integers() (+33 more)
+Cohesion: 0.09
+Nodes (29): add_region(), apply_hadamard(), CLIPPED, difference(), hadamard_exact_small_integers(), hadamard_in_place(), horizontal_window_sums(), INV_VARIANCE_AREA (+21 more)
 
 ### Community 18 - "compare_libraw.py"
 Cohesion: 0.50
 Nodes (3): check_equal(), fail(), main()
 
 ### Community 19 - "main.rs"
-Cohesion: 0.17
-Nodes (10): Cli, Command, Convert, Denoise, Noise, convert(), main(), noise() (+2 more)
+Cohesion: 0.18
+Nodes (10): Cli, Command, Convert, Denoise, Noise, convert(), estimate_raw_noise(), main() (+2 more)
 
 ### Community 20 - "OutputBits"
-Cohesion: 0.27
-Nodes (7): DngOptions, OutputBits, Original, Sixteen, PreviewMode, Embedded, None
+Cohesion: 0.25
+Nodes (8): parse_bits(), DngOptions, OutputBits, Original, Sixteen, PreviewMode, Embedded, None
 
 ### Community 21 - "Error"
-Cohesion: 0.29
+Cohesion: 0.25
 Nodes (6): Error, Decode, Mismatch, Mosaic, Unsupported, Write
 
 ### Community 22 - "bfd-cli/tests/denoise.rs"
@@ -175,43 +186,83 @@ Nodes (21): assert_failure(), assert_success(), decoded_mosaic(), default_streng
 
 ### Community 23 - "Planes"
 Cohesion: 0.10
-Nodes (30): add_noise(), clipped_pixels_pass_through(), constant_planes(), count_f64(), default_fixture(), DefaultFixture, faint_stars_survive(), flat_noiseless_image_is_unchanged() (+22 more)
+Nodes (31): Denoiser, add_noise(), clipped_pixels_pass_through(), constant_planes(), count_f64(), default_fixture(), DefaultFixture, faint_stars_survive() (+23 more)
 
 ### Community 24 - "bfd-cli/src/denoise.rs"
-Cohesion: 0.11
-Nodes (31): Algo, Wavelet, denoise_file(), DenoiseArgs, directory_outputs_replace_extensions(), dng_file_name(), dng_file_name_handles_missing_extensions_and_brackets(), duplicate_output_names_are_rejected_naming_both_inputs() (+23 more)
+Cohesion: 0.08
+Nodes (36): Algo, Wavelet, denoise_file(), DenoiseArgs, directory_outputs_replace_extensions(), dng_file_name(), dng_file_name_handles_missing_extensions_and_brackets(), duplicate_output_names_are_rejected_naming_both_inputs() (+28 more)
 
 ### Community 25 - "white.rs"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (33): add(), add_above(), ceil_three_quarters(), channel_histograms(), channel_histograms_count_the_active_area_per_channel(), channel_spike(), combed_histogram_has_no_saturation_spike(), empty_histograms() (+25 more)
 
-### Community 26 - "usize_to_f64"
-Cohesion: 0.07
-Nodes (31): ceil_to_usize(), ChannelNoise, expected_stabilised(), gaussian_expectation(), gaussian_limit_is_linear(), model_strategy(), plane_helpers_apply_stabilisation_and_inverse_in_place(), reference_gat() (+23 more)
+### Community 26 - "anscombe.rs"
+Cohesion: 0.14
+Nodes (17): ceil_to_usize(), ChannelNoise, expected_stabilised(), gaussian_expectation(), model_strategy(), plane_helpers_apply_stabilisation_and_inverse_in_place(), reference_gat(), round_trip_on_expected_value_is_unbiased() (+9 more)
 
 ### Community 27 - "format_strategy"
 Cohesion: 0.48
 Nodes (5): format_strategy(), max_sample_for(), pattern_strategy(), synthetic_case(), SyntheticCase
 
+### Community 30 - "Wavelet denoiser"
+Cohesion: 0.13
+Nodes (15): Balancing the channels, Clipped pixels, Known weak points, Luminance and color, Overview, Quality, References, Shrinking by neighborhood (+7 more)
+
+### Community 31 - ".denoise_tiled"
+Cohesion: 0.19
+Nodes (7): ChannelParams, Engine, hadamard_into(), result_does_not_depend_on_the_tile_size(), slices_mut_4(), stabilise_row(), Workspace
+
+### Community 32 - "src/noise.rs"
+Cohesion: 0.38
+Nodes (9): constant_plane(), mean_and_variance(), poisson_gaussian_clamps_negative_signal_to_zero(), poisson_gaussian_matches_mean_and_variance_at_nonzero_signal(), poisson_gaussian_matches_mean_and_variance_at_zero_signal(), poisson_gaussian_rejects_invalid_parameters(), poisson_gaussian_same_seed_is_identical_and_other_seed_differs(), PoissonGaussian (+1 more)
+
+### Community 33 - "File handling"
+Cohesion: 0.22
+Nodes (9): Active area, masked border and crop, Black level, Dropped, File handling, Kept, Reading the file, What is kept and dropped, White level (+1 more)
+
+### Community 34 - "Noise model"
+Cohesion: 0.25
+Nodes (8): Estimating from one photo, How good it is, Noise model, Read noise from the masked border, References, The inverse, Two kinds of noise, Variance stabilisation
+
+### Community 35 - "bf-denoiser"
+Cohesion: 0.25
+Nodes (8): bf-denoiser, Contributing, Documentation, Install, Layout, License, Stack, Usage
+
+### Community 36 - "Contributing"
+Cohesion: 0.29
+Nodes (5): Commit messages, Contributing, License, Test data, Workflow
+
+### Community 38 - "Roadmap"
+Cohesion: 0.29
+Nodes (7): After v1.0.0, Later, optional, Roadmap, Towards v1.0.0: usable by everyone, v0.1.0: first working denoiser, v0.2.0: best quality, v0.3.0: speed
+
+### Community 39 - "Camera support"
+Cohesion: 0.40
+Nodes (5): Camera support, Expected to work, Help us verify your camera, Not supported yet, Verified
+
+### Community 40 - "Pipeline"
+Cohesion: 0.50
+Nodes (4): How the code is organized, Pipeline, Where the time goes, Why denoise before demosaicing
+
 ## Knowledge Gaps
-- **49 isolated node(s):** `R`, `G1`, `G2`, `B`, `Rggb` (+44 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 239 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **49 isolated node(s):** `@commitlint/config-conventional`, `Convert`, `Denoise`, `Noise`, `Original` (+44 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 271 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Mosaic` connect `MosaicFormat` to `decode`, `dng.rs`, `dng_synthetic.rs`, `convert.rs`, `estimate.rs`, `Planes`, `decode.rs`, `bfd-core/src/lib.rs`, `main.rs`, `bfd-cli/tests/denoise.rs`, `bfd-cli/src/denoise.rs`?**
-  _High betweenness centrality (0.126) - this node is a cross-community bridge._
+  _High betweenness centrality (0.104) - this node is a cross-community bridge._
 - **Are the 29 inferred relationships involving `decode()` (e.g. with `denoise_file()` and `convert()`) actually correct?**
   _`decode()` has 29 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `R`, `G1`, `G2` to the rest of the system?**
+- **What connects `@commitlint/config-conventional`, `Convert`, `Denoise` to the rest of the system?**
   _49 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ci.yml` be split into smaller, more focused modules?**
   _Cohesion score 0.059379217273954114 - nodes in this community are weakly interconnected._
-- **Why does `MosaicFormat` connect `MosaicFormat` to `dng.rs`, `dng_synthetic.rs`, `convert.rs`, `estimate.rs`, `Planes`, `decode.rs`, `bfd-core/src/lib.rs`, `usize_to_f64`, `format_strategy`?**
-  _High betweenness centrality (0.090) - this node is a cross-community bridge._
+- **Why does `Planes` connect `Planes` to `decode`, `MosaicFormat`, `estimate.rs`, `bfd-core/src/lib.rs`, `wavelet.rs`, `main.rs`, `bfd-cli/tests/denoise.rs`, `Planes`, `.denoise_tiled`, `.from_planes`?**
+  _High betweenness centrality (0.080) - this node is a cross-community bridge._
 - **Should `decode` be split into smaller, more focused modules?**
-  _Cohesion score 0.07814207650273224 - nodes in this community are weakly interconnected._
-- **Why does `Planes` connect `Planes` to `decode`, `MosaicFormat`, `estimate.rs`, `bfd-core/src/lib.rs`, `wavelet.rs`, `main.rs`, `bfd-cli/tests/denoise.rs`, `Planes`, `usize_to_f64`?**
-  _High betweenness centrality (0.089) - this node is a cross-community bridge._
+  _Cohesion score 0.08022598870056497 - nodes in this community are weakly interconnected._
+- **Why does `MosaicFormat` connect `MosaicFormat` to `dng.rs`, `dng_synthetic.rs`, `convert.rs`, `estimate.rs`, `Planes`, `decode.rs`, `bfd-core/src/lib.rs`, `format_strategy`?**
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
