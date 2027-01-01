@@ -1,0 +1,5 @@
+# GitHub's language statistics should reflect bf-denoiser's own code.
+# Agent skills are third-party tooling, the code graph is generated.
+.agents/** linguist-vendored
+.claude/** linguist-vendored
+graphify-out/** linguist-generated
