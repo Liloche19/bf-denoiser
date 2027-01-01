@@ -31,12 +31,11 @@
 //! denoiser does not use [`crate::ChannelNoise::unstabilise`], whose
 //! correction assumes all the noise is gone.
 
+use crate::cast::{f64_to_f32, usize_to_f64};
+use crate::channel::Channel;
 use crate::denoise::Denoiser;
-use crate::f64_to_f32;
 use crate::model::{ChannelNoise, NoiseModel};
-use crate::mosaic::Channel;
 use crate::planes::{Plane, Planes};
-use crate::usize_to_f64;
 
 /// Normalised samples at or above this fraction of white are clipped and
 /// passed through unchanged. The EOS R7 blue channel saturates 7 to 11 codes
@@ -829,9 +828,8 @@ fn add_region(a: &[f32], recon: &mut [f32], bw: usize, rect: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::f64_to_f32;
+    use crate::cast::{f64_to_f32, usize_to_f64};
     use crate::noise::PoissonGaussian;
-    use crate::usize_to_f64;
     use proptest::{prop_assert, proptest};
     use rand::SeedableRng;
     use rand::rngs::StdRng;

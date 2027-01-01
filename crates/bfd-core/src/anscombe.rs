@@ -12,7 +12,7 @@
 //!   unbiased inverse of the Anscombe variance-stabilizing transformation",
 //!   IEEE Transactions on Image Processing, 20(9), 2011.
 
-use crate::f64_to_f32;
+use crate::cast::f64_to_f32;
 use crate::model::ChannelNoise;
 use crate::planes::Plane;
 
@@ -83,9 +83,8 @@ impl ChannelNoise {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::f64_to_f32;
+    use crate::cast::{f64_to_f32, usize_to_f64};
     use crate::planes::Plane;
-    use crate::usize_to_f64;
     use proptest::strategy::Strategy;
     use proptest::{prop_assert, proptest};
 

@@ -1,8 +1,8 @@
 //! Image quality metrics for normalised planes.
 
-use crate::mosaic::MosaicError;
+use crate::cast::usize_to_f64;
+use crate::error::MosaicError;
 use crate::planes::Plane;
-use crate::usize_to_f64;
 
 /// Window side length used by [`ssim`].
 const SSIM_WINDOW: usize = 8;

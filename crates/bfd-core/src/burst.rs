@@ -1,8 +1,10 @@
 //! Streaming reference image built from a burst of mosaics.
 
-use crate::mosaic::{CfaPattern, Channel, Mosaic, MosaicError};
+use crate::cast::{f64_to_f32, usize_to_f64};
+use crate::channel::{CfaPattern, Channel};
+use crate::error::MosaicError;
+use crate::mosaic::Mosaic;
 use crate::planes::{Plane, Planes};
-use crate::{f64_to_f32, usize_to_f64};
 
 /// Shape and CFA pattern shared by the frames of one burst.
 #[derive(Debug, Clone, Copy)]
@@ -119,7 +121,8 @@ impl BurstAverage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mosaic::{CfaPattern, Channel, MosaicFormat};
+    use crate::channel::{CfaPattern, Channel};
+    use crate::mosaic::MosaicFormat;
 
     fn mosaic(format: MosaicFormat, samples: [u16; 4]) -> Mosaic {
         Mosaic::new(2, 2, samples.to_vec(), format).expect("valid test mosaic")
