@@ -17,6 +17,7 @@ anyhow.workspace = true
 bfd-core = { path = "../bfd-core" }
 bfd-io = { path = "../bfd-io" }
 clap.workspace = true
+glob.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

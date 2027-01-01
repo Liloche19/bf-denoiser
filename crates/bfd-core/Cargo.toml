@@ -25,5 +25,9 @@ harness = false
 name = "noise"
 harness = false
 
+[[bench]]
+name = "denoise"
+harness = false
+
 [lints]
 workspace = true

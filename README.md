@@ -4,7 +4,7 @@ A blazingly fast denoiser for camera RAW files, written in Rust, with no AI.
 
 bf-denoiser removes noise from your photos before they are demosaiced, where the noise is easiest to tell apart from detail. It writes a DNG that is still a RAW file, so you keep editing it in darktable, RawTherapee or Lightroom as usual, with your white balance, lens corrections and colors intact.
 
-> **Status:** early development. Step 2 adds the noise model and `bfd noise`. No denoising yet: `bfd convert` turns a Canon CR3 into a DNG with the same raw pixels, to check the file handling. See [ROADMAP.md](ROADMAP.md) for what is coming.
+> **Status:** early development. `bfd denoise` works on Canon CR3 and CR2 files, on a single CPU core for now. See [docs/cameras.md](docs/cameras.md) for the cameras we checked and [ROADMAP.md](ROADMAP.md) for what is coming.
 
 ## Stack
 
@@ -14,15 +14,29 @@ Rust (stable, edition 2024, 1.89 or newer), as a Cargo workspace. [rawler](https
 
 ```sh
 cargo build --release
-./target/release/bfd convert photo.CR3 -o photo.dng
-./target/release/bfd convert photo.CR3 -o photo.dng --bits 16
-./target/release/bfd convert photo.CR3 -o photo.dng --no-preview
-./target/release/bfd noise photo.CR3
+./target/release/bfd denoise -i photo.CR3 -o photo.dng
+./target/release/bfd denoise -i photo.CR3 -o photo.dng --luma 30 --chroma 75
+./target/release/bfd denoise -i "photos/*.CR3" -o denoised/
 ```
 
-`bfd convert` is provisional: it does not denoise. It writes a mosaic DNG with the same raw pixels as the input, at the file's own bit depth (14 bits on a Canon EOS R7) or, with `--bits 16`, shifted losslessly to 16 bits. The camera, lens and exposure metadata, color matrices, white balance as shot, black and white levels and crop are copied over. By default the DNG also carries a thumbnail in IFD0 and a JPEG preview taken from the source file's embedded preview; `--no-preview` leaves both out. The real command arrives with the first denoiser.
+Open the DNG in your RAW editor like any other photo, and turn its own noise reduction off.
 
-`bfd noise` prints, for each channel, the read noise in ADU, the shot-noise gain in ADU per ADU, and the signal range and number of signal levels used for the estimate. It works from the single photo by measuring smooth areas of the image; on Canon CR3 the read noise comes from the sensor's masked border. The command is provisional and will be replaced by the real CLI at roadmap step 3.
+`--luma` and `--chroma` go from 0 (off) to 100 (strongest) and default to 35 and 50. The defaults leave a little natural grain; lower `--luma` if you want more of it, raise it for a smoother picture. `--luma 0 --chroma 0` keeps the raw pixels as they are. `--algo` picks the algorithm; `wavelet` is the only one today.
+
+With several inputs or a pattern, `-o` is a directory (created if needed) and each photo keeps its name with a `.dng` extension. If one photo fails, the others are still processed and the command ends with an error. bfd refuses to overwrite any of its inputs, but it does replace an older output with the same name.
+
+The denoiser measures the noise in the photo itself. There is nothing to calibrate and no camera profile to install.
+
+Two more commands help to check files:
+
+```sh
+./target/release/bfd convert photo.CR3 -o photo.dng   # same raw pixels, no denoising
+./target/release/bfd noise photo.CR3                  # the noise measured in the photo
+```
+
+`bfd convert` writes a DNG with the same raw pixels as the input, at the file's own bit depth (14 bits on a Canon EOS R7) or, with `--bits 16`, shifted losslessly to 16 bits. The DNG of `denoise` and `convert` keeps the camera, lens and exposure metadata, the color matrices, the white balance as shot and the crop, with a thumbnail and a preview taken from the source file. `convert --no-preview` leaves the last two out. The preview inside a denoised DNG is still the camera's own JPEG, so judge the result in the editor.
+
+`bfd noise` prints, for each channel, the read noise and the shot-noise gain in ADU, and the signal range and number of signal levels behind the estimate. On Canon CR3 and CR2 the read noise comes from the sensor's masked border.
 
 ## Layout
 

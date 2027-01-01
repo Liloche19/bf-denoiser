@@ -40,18 +40,21 @@ impl ChannelNoise {
     /// unlike the algebraic inverse, which is biased. The closed form is an
     /// approximation: measured on exact expectations, its error stays within
     /// 0.035 photon counts for counts >= 1 and within 0.02 from 5 counts up.
-    /// For `gain > 0`, non-positive or non-finite inputs map to
-    /// 0; the pure Gaussian limit (`gain == 0`) is `d * sigma`.
+    /// For `gain > 0`, its `1/d`, `1/d^2` and `1/d^3` terms diverge near zero,
+    /// while the zero-read-noise closed form is exactly zero at
+    /// `d = 2 * sqrt(3/8) = 1.2247`. Inputs at or below that root, and
+    /// non-finite inputs, map to 0. The pure Gaussian limit (`gain == 0`) is
+    /// `d * sigma`.
     pub fn unstabilise(&self, d: f64) -> f64 {
         let gain = self.gain();
         if gain == 0.0 {
             return d * self.read_noise();
         }
-        if !d.is_finite() || d <= 0.0 {
+        let c = 1.5_f64.sqrt();
+        if !d.is_finite() || d <= c {
             return 0.0;
         }
         let read_noise_per_gain = self.read_noise() / gain;
-        let c = 1.5_f64.sqrt();
         let inverse = 1.0 / d;
         let inverse_squared = inverse * inverse;
         let inverse_cubed = inverse_squared * inverse;
@@ -237,6 +240,27 @@ mod tests {
     }
 
     #[test]
+    fn unstabilise_returns_zero_up_to_the_closed_form_root() {
+        let threshold = 2.0 * (3.0_f64 / 8.0).sqrt();
+        let models = [
+            ChannelNoise::new(0.01, 4e-4).expect("valid model"),
+            ChannelNoise::new(0.01, 0.0).expect("pure shot model"),
+            ChannelNoise::new(0.001, 1e-3).expect("noisy model"),
+        ];
+        for model in models {
+            for d in [0.01, 0.1, 0.5, 1.0, threshold * 0.999, threshold] {
+                assert_eq!(
+                    model.unstabilise(d),
+                    0.0,
+                    "gain {}, read variance {}, D={d} should map to 0",
+                    model.gain(),
+                    model.read_variance()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn gaussian_limit_is_linear() {
         let model = ChannelNoise::new(0.0, 0.0004).expect("valid model");
         assert!((model.stabilise(0.1) - 5.0).abs() < 1e-12);
@@ -303,9 +327,9 @@ mod tests {
         }
 
         #[test]
-        fn unstabilise_is_non_decreasing_above_three(
+        fn unstabilise_is_non_decreasing(
             model in model_strategy(),
-            d in 3.0_f64..=1e4,
+            d in 0.0_f64..=1e4,
             step in 0.0_f64..=10.0,
         ) {
             let value = model.unstabilise(d);

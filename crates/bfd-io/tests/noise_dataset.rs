@@ -4,7 +4,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use bfd_core::{Channel, Mosaic, Planes, estimate_noise};
+use bfd_core::{Channel, Mosaic, Planes, ReadNoiseSource, estimate_noise};
 use bfd_io::decode;
 
 /// Normalised sample level at or above which a pixel is dropped as clipped.
@@ -76,13 +76,12 @@ fn first_two(dataset: &Path, series: &str) -> (PathBuf, PathBuf) {
     let second = common::raws(dataset, series)
         .into_iter()
         .find(|path| path != &first)
-        .unwrap_or_else(|| panic!("need two CR3 files in {}", dataset.join(series).display()));
+        .unwrap_or_else(|| panic!("need two RAW files in {}", dataset.join(series).display()));
     (first, second)
 }
 
-fn bias_read_noise(dataset: &Path, iso: u32) -> [(f64, f64); 4] {
-    let series = format!("bias/iso{iso}");
-    let files = common::raws(dataset, &series);
+fn bias_read_noise(dataset: &Path, series: &str) -> [(f64, f64); 4] {
+    let files = common::raws(dataset, series);
     assert!(
         files.len() >= 2,
         "need two bias frames in {series}, got {}",
@@ -295,7 +294,8 @@ fn bias_read_noise_matches_independent_measurement() {
         return;
     };
     for (iso, expected) in BIAS_LIBRAW {
-        let measured = bias_read_noise(&dataset, iso);
+        let series = format!("bias/iso{iso}");
+        let measured = bias_read_noise(&dataset, &series);
         for channel in Channel::ALL {
             let index = channel.index();
             let (frame_std, difference_std) = measured[index];
@@ -367,9 +367,9 @@ fn noise_cases(dataset: &Path) -> Vec<Case> {
     let doubled_quiet = quiet_gain.map(|gain| 2.0 * gain);
     let doubled_midrange = midrange_gain.map(|gain| 2.0 * gain);
 
-    let bias800 = bias_read_noise(dataset, 800).map(|(_, difference)| difference);
-    let bias3200 = bias_read_noise(dataset, 3200).map(|(_, difference)| difference);
-    let bias12800 = bias_read_noise(dataset, 12800).map(|(_, difference)| difference);
+    let bias800 = bias_read_noise(dataset, "bias/iso800").map(|(_, difference)| difference);
+    let bias3200 = bias_read_noise(dataset, "bias/iso3200").map(|(_, difference)| difference);
+    let bias12800 = bias_read_noise(dataset, "bias/iso12800").map(|(_, difference)| difference);
 
     vec![
         Case {
@@ -415,6 +415,62 @@ fn noise_cases(dataset: &Path) -> Vec<Case> {
             reads: ISO200_BORDER_READ_NOISE,
         },
     ]
+}
+
+#[test]
+fn cr2_read_noise_comes_from_the_masked_border() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    for iso in [100_u32, 1600, 6400] {
+        let series = format!("eos70d/rafales/iso{iso}");
+        let (first, second) = first_two(&dataset, &series);
+        let gain = pair_gain(&first, &second).map(|(gain, _)| gain);
+        let bias_series = format!("eos70d/bias/iso{iso}");
+        let bias = bias_read_noise(&dataset, &bias_series).map(|(_, difference)| difference);
+
+        let raw = decode(&first)
+            .unwrap_or_else(|error| panic!("cannot decode {}: {error}", first.display()));
+        let format = *raw.mosaic.format();
+        let dark = raw.masked.as_ref().map(Mosaic::split);
+        assert!(
+            dark.is_some(),
+            "CR2 {} should have dark planes",
+            first.display()
+        );
+        let estimate = estimate_noise(&raw.mosaic.split(), dark.as_ref()).unwrap_or_else(|error| {
+            panic!("noise estimate failed for {}: {error}", first.display())
+        });
+        assert_eq!(
+            estimate.read_noise_source(),
+            ReadNoiseSource::DarkPixels,
+            "CR2 iso{iso} read noise should come from the masked border"
+        );
+        let model = estimate.model().to_adu(&format);
+        for channel in Channel::ALL {
+            let index = channel.index();
+            let estimated = model[index];
+            let gain_ratio = estimated.gain / gain[index];
+            let read_ratio = estimated.read_noise / bias[index];
+            println!(
+                "CR2 iso{iso} {channel:?}: read={:.3} bias_pair={:.3} gain={:.4} pair_gain={:.4}",
+                estimated.read_noise, bias[index], estimated.gain, gain[index]
+            );
+            assert!(
+                (1.0 / 3.0..=3.0).contains(&gain_ratio),
+                "CR2 iso{iso} {channel:?} gain {:.4} vs pair {:.4} (ratio {gain_ratio:.3})",
+                estimated.gain,
+                gain[index]
+            );
+            assert!(
+                (0.75..=1.25).contains(&read_ratio),
+                "CR2 iso{iso} {channel:?} read noise {:.3} vs bias pair {:.3} (ratio {read_ratio:.3})",
+                estimated.read_noise,
+                bias[index]
+            );
+        }
+    }
 }
 
 #[test]

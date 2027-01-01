@@ -1,15 +1,18 @@
 //! `bfd`, the bf-denoiser command line tool.
 //!
-//! Commands and options come with the first denoiser (see ROADMAP.md); for now
-//! the tool only offers the provisional `convert` command, which decodes a RAW
-//! file and writes it back as a DNG without denoising, and the provisional
-//! `noise` command, which prints the estimated noise model of a RAW file.
+//! `denoise` denoises RAW files into DNGs, `convert` writes a RAW file back as
+//! a DNG without denoising, and `noise` prints the estimated noise model of a
+//! RAW file.
+
+mod denoise;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use bfd_core::{Channel, Mosaic, ReadNoiseSource, estimate_noise};
+use bfd_core::{
+    Channel, Mosaic, NoiseError, NoiseEstimate, Planes, ReadNoiseSource, estimate_noise,
+};
 use bfd_io::{DngOptions, OutputBits, PreviewMode, decode, write_dng_with_options};
 use clap::{Parser, Subcommand};
 
@@ -23,9 +26,9 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    #[command(
-        about = "Convert a RAW file to DNG without denoising (provisional, replaced by the real command in a later version)"
-    )]
+    /// Denoise RAW files and write DNGs.
+    Denoise(denoise::DenoiseArgs),
+    /// Convert a RAW file to DNG without denoising.
     Convert {
         /// Input RAW file.
         input: PathBuf,
@@ -39,9 +42,7 @@ enum Command {
         #[arg(long)]
         no_preview: bool,
     },
-    #[command(
-        about = "Estimate the sensor noise of a RAW file (provisional, replaced by the real command at roadmap step 3)"
-    )]
+    /// Print the estimated noise model of a RAW file.
     Noise {
         /// Input RAW file.
         input: PathBuf,
@@ -51,6 +52,7 @@ enum Command {
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
+        Command::Denoise(args) => denoise::run(&args),
         Command::Convert {
             input,
             output,
@@ -71,8 +73,28 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
+/// Returns whether two existing paths point at the same file, following symlinks.
+fn same_file(first: &Path, second: &Path) -> anyhow::Result<bool> {
+    if !first.exists() || !second.exists() {
+        return Ok(false);
+    }
+    let first =
+        fs::canonicalize(first).with_context(|| format!("cannot resolve {}", first.display()))?;
+    let second =
+        fs::canonicalize(second).with_context(|| format!("cannot resolve {}", second.display()))?;
+    Ok(first == second)
+}
+
+fn estimate_raw_noise(
+    planes: &Planes,
+    masked: Option<&Mosaic>,
+) -> Result<NoiseEstimate, NoiseError> {
+    let dark = masked.map(Mosaic::split);
+    estimate_noise(planes, dark.as_ref())
+}
+
 fn convert(input: &Path, output: &Path, options: DngOptions) -> anyhow::Result<()> {
-    if output.exists() && fs::canonicalize(output)? == fs::canonicalize(input)? {
+    if same_file(input, output)? {
         bail!("output {} is the same file as input", output.display());
     }
     let image = decode(input)?;
@@ -87,8 +109,7 @@ fn convert(input: &Path, output: &Path, options: DngOptions) -> anyhow::Result<(
 fn noise(input: &Path) -> anyhow::Result<()> {
     let raw = decode(input)?;
     let planes = raw.mosaic.split();
-    let dark = raw.masked.as_ref().map(Mosaic::split);
-    let estimate = estimate_noise(&planes, dark.as_ref())?;
+    let estimate = estimate_raw_noise(&planes, raw.masked.as_ref())?;
     let mosaic_format = raw.mosaic.format();
     let model = estimate.model().to_adu(mosaic_format);
     let input_path = input.display();

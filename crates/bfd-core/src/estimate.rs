@@ -17,11 +17,9 @@
 //! 2. The cells are grouped into non-overlapping 8x8-cell (16x16-pixel)
 //!    blocks tiled from the top-left, dropping incomplete blocks at the right
 //!    and bottom edges. A block is discarded if any of its 256 pixels reaches
-//!    98% of the plane's maximum sample capped at white. Canon raw files
-//!    report a white level of 16383 while some sensors saturate earlier (for
-//!    example near 13000 ADU on the R7), so saturated areas sit below 98% of
-//!    white; the plane maximum catches them. For every remaining block the
-//!    mean `mu` of the 64 `ll` values and the detail energy `sum(hh^2) +
+//!    98% of white, which is the sensor's real saturation level. For every
+//!    remaining block the mean `mu` of the 64 `ll` values and the detail
+//!    energy `sum(hh^2) +
 //!    sum((hl - mean(hl))^2) + sum((lh - mean(lh))^2)` are accumulated.
 //!    Centring `hl` and `lh` per block removes smooth gradients, as `hh` does
 //!    by construction. The energy has 190 degrees of freedom (`64 + 63 + 63`)
@@ -61,11 +59,11 @@ use crate::mosaic::Channel;
 use crate::planes::{Plane, Planes};
 use crate::usize_to_f64;
 
-/// Fraction of the plane's capped maximum at or above which a pixel is clipped.
+/// Fraction of white at or above which a pixel is clipped.
 ///
-/// Canon raw files report a white level of 16383 while some sensors saturate
-/// earlier (for example near 13000 ADU on the R7), so saturated areas sit below
-/// 98% of white; scaling by the plane maximum catches them.
+/// The white level is the sensor's real saturation, so saturated pixels sit
+/// near 1.0 in normalised planes. A block containing a pixel at or above this
+/// fraction is discarded.
 const CLIP_FRACTION: f32 = 0.98;
 /// Haar cells along each side of a block.
 const CELLS_PER_SIDE: usize = 8;
@@ -311,15 +309,6 @@ fn collect_blocks(plane: &Plane, blocks: &mut Vec<Block>) {
     let block_rows = height / BLOCK_PIXELS;
     blocks.reserve(block_cols.saturating_mul(block_rows));
     let cells = usize_to_f64(CELLS_PER_BLOCK);
-    let max_sample = data
-        .iter()
-        .copied()
-        .fold(f32::NEG_INFINITY, f32::max)
-        .min(1.0);
-    let clip_level = CLIP_FRACTION * max_sample;
-    // shortcut: a single hot pixel brighter than the saturation level hides it
-    // from the plane maximum; upgrade to a histogram-based saturation
-    // detection if that shows up.
 
     for block_row in 0..block_rows {
         let top_block_row = block_row * BLOCK_PIXELS;
@@ -342,8 +331,10 @@ fn collect_blocks(plane: &Plane, blocks: &mut Vec<Block>) {
                 for (top, bottom) in top_pairs.iter().zip(bottom_pairs) {
                     let [a, b] = *top;
                     let [c, d] = *bottom;
-                    clipped |=
-                        a >= clip_level || b >= clip_level || c >= clip_level || d >= clip_level;
+                    clipped |= a >= CLIP_FRACTION
+                        || b >= CLIP_FRACTION
+                        || c >= CLIP_FRACTION
+                        || d >= CLIP_FRACTION;
                     let ll = 0.25 * (a + b + c + d);
                     let hh = f64::from(f32::midpoint(a - b - c, d));
                     let hl = f64::from(f32::midpoint(a + b - c, -d));
@@ -600,10 +591,37 @@ mod tests {
 
     fn saturated_scene(x: usize, y: usize, width: usize, height: usize) -> f32 {
         if x >= width * 3 / 4 {
-            0.8
+            1.0
         } else {
             f64_to_f32(0.7 * f64::from(smooth_ramp(x, y, width, height)))
         }
+    }
+
+    #[test]
+    fn blocks_are_clipped_at_ninety_eight_percent_of_white() {
+        let mut data = vec![0.5_f32; 32 * 16];
+        data[0] = 0.97;
+        data[16] = 0.98;
+        let plane = Plane::new(32, 16, data).expect("valid test plane");
+        let mut blocks = Vec::new();
+        collect_blocks(&plane, &mut blocks);
+        assert_eq!(
+            blocks.len(),
+            1,
+            "the block with a pixel at 98% of white must be dropped, the 97% block kept"
+        );
+    }
+
+    #[test]
+    fn blocks_below_the_clip_fraction_are_kept() {
+        let plane = Plane::new(32, 16, vec![0.8_f32; 32 * 16]).expect("valid test plane");
+        let mut blocks = Vec::new();
+        collect_blocks(&plane, &mut blocks);
+        assert_eq!(
+            blocks.len(),
+            2,
+            "blocks below 98% of white must not be clipped by the plane maximum"
+        );
     }
 
     #[test]
@@ -696,13 +714,13 @@ mod tests {
     }
 
     #[test]
-    fn flat_saturation_below_white_is_rejected_as_clipped() {
+    fn flat_saturation_at_white_is_rejected_as_clipped() {
         let mut planes = clean_planes(1024, 768, saturated_scene);
         add_noise(&mut planes, TRUE_MODELS, 1);
         for channel in Channel::ALL {
             for value in planes.get_mut(channel).data_mut() {
-                if *value > 0.8 {
-                    *value = 0.8;
+                if *value > 1.0 {
+                    *value = 1.0;
                 }
             }
         }

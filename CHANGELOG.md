@@ -4,9 +4,13 @@ All notable changes to bf-denoiser. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+- `bfd denoise -i photo.CR3 -o photo.dng [--luma 0..100] [--chroma 0..100] [--algo wavelet]`, the first denoiser: à trous wavelets on the Bayer mosaic, with separate strengths for luminance and color noise. It takes one file, several files or a quoted pattern, and never overwrites an input.
+- The white level of Canon CR2 and CR3 files is now the level where the sensor really saturates, found in the photo or taken from our measurements. On the EOS 70D it was too low (12277 instead of 13583 at ISO 100), which clipped highlights. The EOS R7 keeps 16383.
+- Canon CR2 files take their black level and read noise from the masked sensor border, as CR3 files do. The black levels now match LibRaw's.
+- A list of supported cameras in `docs/cameras.md`.
 - Project setup: Cargo workspace, CI, agent instructions and skills.
-- `bfd convert photo.CR3 -o photo.dng [--bits 16] [--no-preview]`, a provisional command that converts a RAW file to a mosaic DNG without denoising. The DNG keeps the raw pixels exactly (checked with rawler and LibRaw), the black and white levels of each file, the CFA pattern, the crop, the color matrices and the camera, lens and exposure metadata. It embeds a thumbnail in IFD0 and a JPEG preview taken from the source file's embedded preview, unless `--no-preview` is given or the source has no preview.
-- `bfd noise photo.CR3`, a provisional command that prints the estimated read noise and shot-noise gain of each channel, the signal range and the levels used.
+- `bfd convert photo.CR3 -o photo.dng [--bits 16] [--no-preview]`, a command that converts a RAW file to a mosaic DNG without denoising. The DNG keeps the raw pixels exactly (checked with rawler and LibRaw), the black and white levels of each file, the CFA pattern, the crop, the color matrices and the camera, lens and exposure metadata. It embeds a thumbnail in IFD0 and a JPEG preview taken from the source file's embedded preview, unless `--no-preview` is given or the source has no preview.
+- `bfd noise photo.CR3`, a command that prints the estimated read noise and shot-noise gain of each channel, the signal range and the levels used.
 - Poisson-Gaussian noise model per channel, estimated from a single photo, with the generalised Anscombe transform and the closed-form approximation of its exact unbiased inverse.
 - A criterion benchmark for single-photo noise estimation.
 - Canon CR3 decoding with rawler, into a Bayer mosaic that splits into four half-size planes (R, G1, G2, B) and merges back exactly.

@@ -1,68 +1,11 @@
-//! End-to-end tests for the provisional `bfd noise` command.
+//! End-to-end tests for `bfd noise`.
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use std::path::Path;
 use std::process::{Command, Output};
 
-use bfd_core::{CfaPattern, Channel, Mosaic, MosaicFormat, Plane, Planes, PoissonGaussian};
-use bfd_io::{Metadata, OutputBits, write_dng};
-use tempfile::TempDir;
-
-const NOISE_MODELS: [(f64, f64); 4] = [
-    (0.002, 0.003),
-    (0.0015, 0.002),
-    (0.0015, 0.0021),
-    (0.0025, 0.0035),
-];
-
-fn smooth_ramp(x: usize, y: usize, width: usize, height: usize) -> f32 {
-    let x = f32::from(u16::try_from(x).expect("x fits in u16"));
-    let y = f32::from(u16::try_from(y).expect("y fits in u16"));
-    let width = f32::from(u16::try_from(width).expect("width fits in u16"));
-    let height = f32::from(u16::try_from(height).expect("height fits in u16"));
-    0.005 + 0.85 * (x / width) * (0.3 + 0.7 * y / height)
-}
-
-fn clean_planes(width: usize, height: usize) -> Planes {
-    let planes = std::array::from_fn(|_| {
-        let mut data = Vec::with_capacity(width * height);
-        for y in 0..height {
-            for x in 0..width {
-                data.push(smooth_ramp(x, y, width, height));
-            }
-        }
-        Plane::new(width, height, data).expect("valid synthetic plane")
-    });
-    Planes::new(planes).expect("matching synthetic planes")
-}
-
-fn synthetic_noisy_mosaic() -> Mosaic {
-    let width = 512;
-    let height = 384;
-    let mut planes = clean_planes(width, height);
-    for (index, channel) in Channel::ALL.into_iter().enumerate() {
-        let (gain, sigma) = NOISE_MODELS[index];
-        let noise = PoissonGaussian::new(gain, sigma).expect("valid synthetic noise model");
-        let seed = u64::try_from(index + 1).expect("seed fits in u64");
-        noise
-            .apply(planes.get_mut(channel), seed)
-            .expect("synthetic signal is in the Poisson range");
-    }
-    let format =
-        MosaicFormat::new(CfaPattern::Rggb, [2047; 4], 16_383, 14).expect("valid synthetic format");
-    Mosaic::merge(&planes, format).expect("synthetic planes merge into a mosaic")
-}
-
-fn write_input(dir: &TempDir, mosaic: &Mosaic, name: &str) -> PathBuf {
-    let path = dir.path().join(name);
-    write_dng(
-        &path,
-        mosaic,
-        &Metadata::synthetic(mosaic),
-        OutputBits::Original,
-    )
-    .expect("synthetic DNG should write");
-    path
-}
+use bfd_core::{CfaPattern, Mosaic, MosaicFormat};
 
 fn bfd_noise(input: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_bfd"))
@@ -75,8 +18,8 @@ fn bfd_noise(input: &Path) -> Output {
 #[test]
 fn noise_prints_the_known_noise_of_a_synthetic_file() {
     let dir = tempfile::tempdir().expect("create temp dir");
-    let mosaic = synthetic_noisy_mosaic();
-    let input = write_input(&dir, &mosaic, "synthetic.dng");
+    let (_, mosaic, models) = common::synthetic_scene();
+    let input = common::write_input(dir.path(), &mosaic, "synthetic.dng");
 
     let result = bfd_noise(&input);
 
@@ -110,7 +53,7 @@ fn noise_prints_the_known_noise_of_a_synthetic_file() {
         assert_eq!(fields[0], label, "wrong channel order");
         let read_noise: f64 = fields[1].parse().expect("read noise is a number");
         let gain: f64 = fields[2].parse().expect("gain is a number");
-        let (true_gain, true_sigma) = NOISE_MODELS[index];
+        let (true_gain, true_sigma) = models[index];
         let expected_gain = true_gain * range;
         let expected_read_noise = true_sigma * range;
         let gain_error = (gain - expected_gain).abs() / expected_gain;
@@ -157,12 +100,12 @@ fn noise_reports_errors_without_panicking() {
         MosaicFormat::new(CfaPattern::Rggb, [2047; 4], 16_383, 14).expect("valid synthetic format");
     let mosaic =
         Mosaic::new(64, 48, vec![8192; 64 * 48], format).expect("valid small synthetic mosaic");
-    let small = write_input(&dir, &mosaic, "small.dng");
+    let small = common::write_input(dir.path(), &mosaic, "small.dng");
     assert_noise_fails_without_panicking(&small);
 }
 
 #[test]
-fn noise_help_says_it_is_provisional() {
+fn help_describes_the_noise_command() {
     let result = Command::new(env!("CARGO_BIN_EXE_bfd"))
         .args(["noise", "--help"])
         .output()
@@ -171,7 +114,11 @@ fn noise_help_says_it_is_provisional() {
     assert!(result.status.success(), "noise --help should succeed");
     let stdout = String::from_utf8_lossy(&result.stdout);
     assert!(
-        stdout.contains("provisional"),
-        "help should say provisional: {stdout:?}"
+        stdout.contains("noise model"),
+        "help should describe the noise model: {stdout:?}"
+    );
+    assert!(
+        !stdout.contains("provisional"),
+        "help should not say provisional: {stdout:?}"
     );
 }

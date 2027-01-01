@@ -24,7 +24,7 @@ pub fn raws(dataset: &Path, series: &str) -> Vec<PathBuf> {
         .filter(|path| {
             path.extension()
                 .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| extension == "CR3")
+                .is_some_and(|extension| matches!(extension, "CR2" | "CR3"))
         })
         .collect();
     files.sort();
@@ -39,5 +39,5 @@ pub fn first_raw(dataset: &Path, series: &str) -> PathBuf {
     raws(dataset, series)
         .into_iter()
         .next()
-        .unwrap_or_else(|| panic!("no CR3 file in {}", dataset.join(series).display()))
+        .unwrap_or_else(|| panic!("no RAW file in {}", dataset.join(series).display()))
 }

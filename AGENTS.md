@@ -14,8 +14,9 @@ cargo run -p bfd-cli -- --help          # the `bfd` command
 cargo fmt --all                          # format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run -p bfd-cli -- convert in.CR3 -o out.dng   # provisional, no denoising
-cargo run -p bfd-cli -- noise in.CR3          # provisional noise report
+cargo run --release -p bfd-cli -- denoise -i in.CR3 -o out.dng   # --luma, --chroma; -i also takes a pattern
+cargo run -p bfd-cli -- convert in.CR3 -o out.dng   # no denoising
+cargo run -p bfd-cli -- noise in.CR3          # noise report
 ```
 
 Before committing, run `cargo fmt --all`, then clippy with `-D warnings` and `cargo test --workspace`; all must pass. CI (`.github/workflows/ci.yml`) runs the same on every push and pull request to `dev` and `main`, and adds `cargo deny check`, rustdoc with `-D warnings` and an MSRV build on pull requests to `main`.
@@ -24,16 +25,20 @@ Before committing, run `cargo fmt --all`, then clippy with `-D warnings` and `ca
 
 Tests that need real camera files read the dataset directory from `BFD_DATASET` (locally `~/datasets/bf-denoiser`, described by its `NOTES.md` and `index.csv`). Without it they print `skipped: BFD_DATASET is not set` and pass, which is what CI does: every CI test is synthetic. Two optional checks also need `BFD_PYTHON`, a Python with `rawpy` and `numpy` (it runs `scripts/compare_libraw.py` to compare the pixels LibRaw reads from the CR3 and from our DNG), and `exiftool` on the `PATH`.
 
-The noise dataset test compares the single-photo estimate with ground truth from the bias series and burst pairs.
+The noise dataset test compares the single-photo estimate with ground truth from the bias series and burst pairs. The quality dataset test compares denoised frames with the mean of their burst; run it in release, one series at a time if you want its tables readable.
 
 ```sh
 BFD_DATASET=~/datasets/bf-denoiser BFD_PYTHON=~/.local/venvs/bfd-data/bin/python \
   cargo test -p bfd-io --test dataset -- --nocapture
 BFD_DATASET=~/datasets/bf-denoiser \
   cargo test -p bfd-io --test noise_dataset -- --nocapture
-cargo bench -p bfd-core                                  # split, merge, PSNR, SSIM, noise estimation
+BFD_DATASET=~/datasets/bf-denoiser \
+  cargo test --release -p bfd-io --test quality_dataset -- --nocapture
+cargo bench -p bfd-core                                  # split, merge, PSNR, SSIM, noise estimation, denoiser
 BFD_DATASET=~/datasets/bf-denoiser cargo bench -p bfd-io # decode and DNG write
 ```
+
+When a camera, a format or a dataset series is added, or a dataset test starts or stops covering one, update `docs/cameras.md` in the same pull request.
 
 Benchmarks use criterion and run locally only; CI compiles them through clippy but never runs them.
 
@@ -44,6 +49,7 @@ crates/
   bfd-core/   Denoising core: image planes, noise model, denoisers. No I/O, no printing.
   bfd-io/     File I/O: RAW decoding and DNG writing with rawler (LGPL-2.1), metadata passthrough.
   bfd-cli/    The `bfd` binary, a thin layer over the two crates above.
+docs/            User documentation. cameras.md lists the supported cameras.
 scripts/         Helper scripts for local checks (compare_libraw.py).
 .agents/skills/  Agent skills (source of truth). .claude/skills links here; OpenCode and Codex read .agents/skills.
 ROADMAP.md       What comes next, milestone by milestone.
