@@ -41,7 +41,8 @@ const SPIKE_GROUP_DIVISOR: u16 = 1000;
 const MEASURED_LEVELS: &[(&str, Option<u32>, Option<u32>, u16)] = &[
     ("EOS R7", None, None, 16_383),
     ("EOS 70D", Some(100), Some(100), 13_583),
-    ("EOS 70D", Some(1600), None, 15_303),
+    ("EOS 70D", Some(200), Some(6400), 15_303),
+    ("EOS 70D", Some(12_800), None, 16_383),
 ];
 
 /// Counts raw codes per CFA channel over the active area.
@@ -326,10 +327,24 @@ mod tests {
             );
         }
         assert_eq!(resolve(&histograms, 15_092, "EOS 70D", Some(100)), 13_583);
-        for iso in [Some(1600), Some(6400), Some(25_600)] {
+        for iso in [
+            Some(200),
+            Some(400),
+            Some(800),
+            Some(1600),
+            Some(3200),
+            Some(6400),
+        ] {
             assert_eq!(
                 resolve(&histograms, 15_092, "EOS 70D", iso),
                 15_303,
+                "70D at ISO {iso:?}"
+            );
+        }
+        for iso in [Some(12_800), Some(25_600)] {
+            assert_eq!(
+                resolve(&histograms, 15_092, "EOS 70D", iso),
+                16_383,
                 "70D at ISO {iso:?}"
             );
         }
@@ -342,7 +357,7 @@ mod tests {
             resolve(&histograms, 15_092, "EOS 5D Mark IV", Some(800)),
             15_092
         );
-        for iso in [None, Some(101), Some(400), Some(1599)] {
+        for iso in [None, Some(101), Some(125), Some(160)] {
             assert_eq!(
                 resolve(&histograms, 15_092, "EOS 70D", iso),
                 15_092,
