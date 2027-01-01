@@ -54,10 +54,10 @@
 //!    if both clamp to zero the channel has no measurable noise. The read
 //!    noise source is reported by [`NoiseEstimate::read_noise_source`].
 
+use crate::cast::usize_to_f64;
+use crate::channel::Channel;
 use crate::model::{ChannelNoise, NoiseError, NoiseModel};
-use crate::mosaic::Channel;
 use crate::planes::{Plane, Planes};
-use crate::usize_to_f64;
 
 /// Fraction of white at or above which a pixel is clipped.
 ///
@@ -478,10 +478,11 @@ fn fit_variance(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mosaic::{CfaPattern, Mosaic, MosaicFormat};
+    use crate::cast::{f64_to_f32, usize_to_f64};
+    use crate::channel::CfaPattern;
+    use crate::mosaic::{Mosaic, MosaicFormat};
     use crate::noise::PoissonGaussian;
     use crate::planes::{Plane, Planes};
-    use crate::{f64_to_f32, usize_to_f64};
     use proptest::prelude::ProptestConfig;
     use proptest::{prop_assert, proptest};
 

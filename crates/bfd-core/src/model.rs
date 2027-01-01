@@ -1,6 +1,7 @@
 //! Noise model parameters in normalised plane units and ADU.
 
-use crate::mosaic::{Channel, MosaicFormat};
+use crate::channel::Channel;
+use crate::mosaic::MosaicFormat;
 
 /// Errors returned when building a noise model.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -160,7 +161,7 @@ impl NoiseModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mosaic::CfaPattern;
+    use crate::channel::CfaPattern;
 
     #[test]
     fn new_rejects_invalid_parameters() {

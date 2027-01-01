@@ -4,8 +4,8 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand_distr::{Distribution, Normal, Poisson};
 
-use crate::f64_to_f32;
-use crate::mosaic::MosaicError;
+use crate::cast::f64_to_f32;
+use crate::error::MosaicError;
 use crate::planes::Plane;
 
 /// Poisson-Gaussian synthetic noise model for normalised planes.
@@ -90,7 +90,7 @@ impl PoissonGaussian {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usize_to_f64;
+    use crate::cast::usize_to_f64;
 
     fn constant_plane(width: usize, height: usize, value: f32) -> Plane {
         Plane::new(width, height, vec![value; width * height]).expect("valid test plane")
