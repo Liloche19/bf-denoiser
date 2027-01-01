@@ -52,7 +52,7 @@ crates/
   bfd-io/     File I/O: RAW decoding and DNG writing with rawler (LGPL-2.1), metadata passthrough.
   bfd-cli/    The `bfd` binary, a thin layer over the two crates above.
 docs/            User documentation. cameras.md lists the supported cameras.
-docs/technical/  Technical documentation, one page per part (pipeline, noise model, denoiser, file handling).
+docs/technical/  Technical documentation: pipeline.md (start here), file-handling.md, noise-model.md, wavelet-denoiser.md.
 scripts/         Helper scripts for local checks (compare_libraw.py).
 .agents/skills/  Agent skills (source of truth). .claude/skills links here; OpenCode and Codex read .agents/skills.
 ROADMAP.md       What comes next, milestone by milestone.
