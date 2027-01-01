@@ -41,7 +41,7 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --release --locked -p bfd-cli --target ${{ matrix.target }}
+        run: cargo build --release --locked -p bf-denoiser --target ${{ matrix.target }}
       - name: Package
         shell: bash
         env:

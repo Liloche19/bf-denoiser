@@ -14,6 +14,8 @@ Rust (stable, edition 2024, 1.89 or newer), as a Cargo workspace. [rawler](https
 
 Download the archive for your system from the [Releases](https://github.com/Liloche19/bf-denoiser/releases) page, unpack it and run `bfd --help`. On Windows, run `bfd` from a terminal for now; a GUI and an installer come before 1.0.
 
+With Rust 1.89 or newer, `cargo install bf-denoiser` builds and installs the same `bfd` command from crates.io.
+
 To build from source instead, follow the [Usage](#usage) commands below.
 
 ## Usage
@@ -48,7 +50,7 @@ Two more commands help to check files:
 
 - `crates/bfd-core`: the denoising core (no file access)
 - `crates/bfd-io`: reading RAW files and writing DNG
-- `crates/bfd-cli`: the `bfd` command
+- `crates/bfd-cli`: the `bfd` command (package `bf-denoiser` on crates.io)
 
 ## Contributing
 

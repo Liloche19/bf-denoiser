@@ -2,12 +2,14 @@
 name = "bfd-core"
 description = "Denoising core of bf-denoiser: image planes, noise model and denoisers. No I/O."
 version.workspace = true
-publish.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
 
 [dependencies]
 rand.workspace = true
