@@ -5,7 +5,8 @@
 /// The strength maps to the factor `2 * percent / 100`: 50 is factor 1, which
 /// removes the noise the model predicts; below 50 natural grain is left on
 /// purpose, above 50 smooths further. In the wavelet denoiser the factor is
-/// the shrinkage threshold `lambda`.
+/// the shrinkage threshold `lambda`; in NL-Bayes it blends the estimate with
+/// the input below 50 and scales the second-pass noise removal above 50.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Strength(pub(crate) u8);
 

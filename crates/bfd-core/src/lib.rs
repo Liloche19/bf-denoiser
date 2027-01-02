@@ -13,10 +13,13 @@ mod error;
 mod estimate;
 mod model;
 mod mosaic;
+mod nl_bayes;
 mod noise;
 mod planes;
 mod quality;
 mod strength;
+#[cfg(test)]
+mod test_support;
 mod wavelet;
 
 pub use burst::BurstAverage;
@@ -26,6 +29,7 @@ pub use error::MosaicError;
 pub use estimate::{NoiseEstimate, ReadNoiseSource, estimate_noise};
 pub use model::{AduNoise, ChannelNoise, NoiseError, NoiseModel};
 pub use mosaic::{Mosaic, MosaicFormat};
+pub use nl_bayes::NlBayes;
 pub use noise::PoissonGaussian;
 pub use planes::{Plane, Planes};
 pub use quality::{psnr, ssim};
