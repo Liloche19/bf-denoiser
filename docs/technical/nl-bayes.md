@@ -128,16 +128,25 @@ BFD_DATASET=~/datasets/bf-denoiser \
 
 ## Speed
 
-Measured on one core of a Raspberry Pi 5, for the whole command, from the RAW file to the DNG:
+Single thread, whole command from the RAW file to the DNG. NL-Bayes is single-threaded for now; multithreading comes in v0.4.0.
 
-| File | Wavelet | NL-Bayes |
-| --- | --- | --- |
-| R7 CR3, 32 MP, ISO 12800 | 4.1 s, 561 MB peak | 73.9 s, 774 MB peak |
-| 70D CR2, 20 MP, ISO 6400 | 2.8 s, 357 MB peak | 42.9 s, 488 MB peak |
+| File | Machine | Wavelet | NL-Bayes |
+| --- | --- | --- | --- |
+| R7 CR3, 32 MP | Raspberry Pi 5 (one core) | 4.1 s, 561 MB peak | 73.9 s, 774 MB peak |
+| R7 CR3, 32 MP | Intel i5-11600K, portable build | 1.35 s, 590 MB peak | 41.0 s, 814 MB peak |
+| 70D CR2, 20 MP | Raspberry Pi 5 (one core) | 2.8 s, 357 MB peak | 42.9 s, 488 MB peak |
+| 70D CR2, 20 MP | Intel i5-11600K, portable build | 0.88 s, 377 MB peak | 23.0 s, 515 MB peak |
 
-The `nl_bayes_2mp` benchmark takes 3.9 s on a sixteenth of a synthetic 32 MP image, which extrapolates to 62 s. Real photos take longer because fewer groups pass the flat test, which skips the matrix work. The time does not depend on the strengths.
+The Pi files are ISO 12800 (R7) and ISO 6400 (70D); the x86 files are `024A0273.CR3` (ISO 6400) and `IMG_6827.CR2` (ISO 1600). The full x86 report, with criterion benchmarks, is in [performance/2027-01-02-x86-i5-11600K.md](performance/2027-01-02-x86-i5-11600K.md).
 
-Most of the time goes to the group covariances, the filtering of the patches and the distance search. The code is plain Rust that the compiler vectorises. It uses fused multiply-add where the target has the instruction: always on 64-bit ARM, and on x86-64 only when built for a CPU that has it, for example with `RUSTFLAGS="-C target-cpu=native"`.
+The `nl_bayes_2mp` benchmark takes 3.9 s on the Pi and 2.15 s on the i5 on a sixteenth of a synthetic 32 MP image. Real photos take longer because fewer groups pass the flat test, which skips the matrix work. The time does not depend on the strengths.
+
+Most of the time goes to the group covariances, the filtering of the patches and the distance search. The code is plain Rust that the compiler vectorises. It uses fused multiply-add where the target has the instruction: always on 64-bit ARM, and on x86-64 only when built for a CPU that has it (`RUSTFLAGS="-C target-cpu=native"`).
+
+Two open findings from the x86 report, tracked for v0.4.1:
+
+- Built with `-C target-cpu=native` on the i5-11600K, NL-Bayes is about 2.7 times slower than the portable build (112 s against 41 s on the R7 file), while the wavelet denoiser gets 12 % faster. Until that is understood, the portable build is the fast one.
+- NL-Bayes output differs between the portable and native builds (the wavelet output is identical). Fused multiply-add rounds differently, so the result depends on the CPU features the binary was built for.
 
 ## Known weak points
 
