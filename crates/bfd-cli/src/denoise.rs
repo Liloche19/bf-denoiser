@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use bfd_core::{Denoiser, Mosaic, Strength, Wavelet};
+use bfd_core::{Denoiser, Mosaic, NlBayes, Strength, Wavelet};
 use bfd_io::{DngOptions, RawImage, decode, write_dng_with_options};
 use clap::{Args, ValueEnum};
 
@@ -24,24 +24,22 @@ pub(crate) struct DenoiseArgs {
     /// DNG file to write, or a directory for several inputs or a pattern.
     #[arg(short, long, value_name = "OUTPUT")]
     output: PathBuf,
-    /// Luminance strength: 0 is off, 100 the smoothest, lower keeps more grain.
+    /// Luminance strength: 0 is off, 100 the smoothest, lower keeps more grain [default: 35 with wavelet, 85 with nlbayes]
     #[arg(
         long,
         value_parser = parse_strength,
-        default_value_t = Wavelet::DEFAULT_LUMA,
         allow_negative_numbers = true,
         value_name = "0..100"
     )]
-    luma: Strength,
-    /// Color noise strength: 0 is off, 100 the strongest.
+    luma: Option<Strength>,
+    /// Color noise strength: 0 is off, 100 the strongest [default: 50 with wavelet, 100 with nlbayes]
     #[arg(
         long,
         value_parser = parse_strength,
-        default_value_t = Wavelet::DEFAULT_CHROMA,
         allow_negative_numbers = true,
         value_name = "0..100"
     )]
-    chroma: Strength,
+    chroma: Option<Strength>,
     /// Denoising algorithm.
     #[arg(long, value_enum, default_value = "wavelet")]
     algo: Algo,
@@ -50,8 +48,27 @@ pub(crate) struct DenoiseArgs {
 /// Denoising algorithms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Algo {
-    /// À trous wavelet shrinkage.
+    /// Fast: à trous wavelets, a few seconds per photo
     Wavelet,
+    /// Slower and stronger: NL-Bayes, keeps fine textures better
+    #[value(name = "nlbayes", alias = "nl-bayes")]
+    NlBayes,
+}
+
+impl Algo {
+    fn default_strengths(self) -> (Strength, Strength) {
+        match self {
+            Self::Wavelet => (Wavelet::DEFAULT_LUMA, Wavelet::DEFAULT_CHROMA),
+            Self::NlBayes => (NlBayes::DEFAULT_LUMA, NlBayes::DEFAULT_CHROMA),
+        }
+    }
+
+    fn denoiser(self, luma: Strength, chroma: Strength) -> Box<dyn Denoiser> {
+        match self {
+            Self::Wavelet => Box::new(Wavelet::new(luma, chroma)),
+            Self::NlBayes => Box::new(NlBayes::new(luma, chroma)),
+        }
+    }
 }
 
 /// How an input value found its file.
@@ -123,12 +140,17 @@ pub(crate) fn run(args: &DenoiseArgs) -> anyhow::Result<()> {
         fs::create_dir_all(&args.output)
             .with_context(|| format!("cannot create output directory {}", args.output.display()))?;
     }
-    let denoiser = match args.algo {
-        Algo::Wavelet => Wavelet::new(args.luma, args.chroma),
+    let (default_luma, default_chroma) = args.algo.default_strengths();
+    let luma = args.luma.unwrap_or(default_luma);
+    let chroma = args.chroma.unwrap_or(default_chroma);
+    let denoiser = if luma.percent() == 0 && chroma.percent() == 0 {
+        None
+    } else {
+        Some(args.algo.denoiser(luma, chroma))
     };
     let mut failures = 0_usize;
     for job in &jobs {
-        match denoise_file(job, denoiser) {
+        match denoise_file(job, denoiser.as_deref()) {
             Ok(()) => println!("{} -> {}", job.input.display(), job.output.display()),
             Err(error) => {
                 eprintln!("error: {}: {error:#}", job.input.display());
@@ -260,15 +282,13 @@ fn ensure_outputs_do_not_overwrite_inputs(jobs: &[Job], inputs: &[Input]) -> any
     Ok(())
 }
 
-fn denoise_file(job: &Job, denoiser: Wavelet) -> anyhow::Result<()> {
+fn denoise_file(job: &Job, denoiser: Option<&dyn Denoiser>) -> anyhow::Result<()> {
     let RawImage {
         mosaic,
         masked,
         metadata,
     } = decode(&job.input).with_context(|| format!("cannot decode {}", job.input.display()))?;
-    let output_mosaic = if denoiser.luma().percent() == 0 && denoiser.chroma().percent() == 0 {
-        mosaic
-    } else {
+    let output_mosaic = if let Some(denoiser) = denoiser {
         let planes = mosaic.split();
         let estimate = crate::estimate_raw_noise(&planes, masked.as_ref())
             .with_context(|| format!("cannot estimate the noise of {}", job.input.display()))?;
@@ -279,6 +299,8 @@ fn denoise_file(job: &Job, denoiser: Wavelet) -> anyhow::Result<()> {
                 job.input.display()
             )
         })?
+    } else {
+        mosaic
     };
     write_dng_with_options(
         &job.output,
@@ -406,6 +428,30 @@ mod tests {
             assert!(
                 message.contains(first) && message.contains(second),
                 "error should name both inputs: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn help_text_states_both_algorithm_defaults() {
+        use clap::CommandFactory;
+        let mut command = crate::Cli::command();
+        let denoise = command
+            .find_subcommand_mut("denoise")
+            .expect("denoise subcommand");
+        let help = denoise.render_help().to_string();
+        for (flag, wavelet, nl_bayes) in [
+            ("--luma", Wavelet::DEFAULT_LUMA, NlBayes::DEFAULT_LUMA),
+            ("--chroma", Wavelet::DEFAULT_CHROMA, NlBayes::DEFAULT_CHROMA),
+        ] {
+            let expected = format!(
+                "[default: {} with wavelet, {} with nlbayes]",
+                wavelet.percent(),
+                nl_bayes.percent()
+            );
+            assert!(
+                help.contains(&expected),
+                "help for {flag} should contain {expected:?}: {help}"
             );
         }
     }

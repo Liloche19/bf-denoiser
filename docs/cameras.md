@@ -17,7 +17,7 @@ We have a set of test photos for each of them, and the dataset tests check that:
 - the read noise matches a series of bias frames, and the shot noise matches pairs of burst frames;
 - a denoised frame is closer to the mean of its burst than the original frame is (R7 at ISO 3200 and 12800, 70D at ISO 1600 and 6400).
 
-The 70D saturates at a different level at ISO 100 and from ISO 1600 up. Between the two we have no measurement: if nothing in the photo is burnt out, the DNG keeps the level Canon wrote in the file, which can be a little low.
+The 70D saturates at 13583 at ISO 100, 15303 from ISO 200 to 6400, and 16383 at ISO 12800 and 25600. ISO 125, 160 and the gap between 6400 and 12800 are unmeasured, so with nothing burnt out the DNG uses the metadata level, which can be a little low ([white level](technical/file-handling.md#white-level)).
 
 ## Expected to work
 
@@ -25,7 +25,7 @@ Other Canon cameras that write CR3 or CR2 files and that rawler decodes. They go
 
 ## Not supported yet
 
-- Nikon, Sony and every other brand. They come with step 8 of the [roadmap](../ROADMAP.md). Some files may already decode, but nothing about them has been checked.
+- Nikon, Sony and every other brand. They come one family at a time from v0.6.0 (step 10 of the [roadmap](../ROADMAP.md)). Some files may already decode, but nothing about them has been checked.
 - C-RAW, Canon's lossy compressed RAW. Compression changes the noise, and we have no test files.
 - Dual Pixel RAW.
 - S-RAW and M-RAW, which are not Bayer mosaics any more.

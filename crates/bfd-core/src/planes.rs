@@ -1,4 +1,5 @@
-use crate::mosaic::{Channel, MosaicError};
+use crate::channel::Channel;
+use crate::error::MosaicError;
 
 /// A single channel plane of `f32` samples in row-major order.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,7 +119,8 @@ impl Planes {
 #[cfg(test)]
 mod tests {
     use super::{Plane, Planes};
-    use crate::mosaic::{Channel, MosaicError};
+    use crate::channel::Channel;
+    use crate::error::MosaicError;
 
     fn plane(width: usize, height: usize, value: f32) -> Plane {
         Plane::new(width, height, vec![value; width * height]).expect("valid plane")

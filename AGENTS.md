@@ -10,13 +10,13 @@ Requires Rust stable (see `rust-toolchain.toml`). The MSRV is 1.89 (`rust-versio
 
 ```sh
 cargo build --workspace
-cargo run -p bfd-cli -- --help          # the `bfd` command
+cargo run -p bf-denoiser -- --help          # the `bfd` command
 cargo fmt --all                          # format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run --release -p bfd-cli -- denoise -i in.CR3 -o out.dng   # --luma, --chroma; -i also takes a pattern
-cargo run -p bfd-cli -- convert in.CR3 -o out.dng   # no denoising
-cargo run -p bfd-cli -- noise in.CR3          # noise report
+cargo run --release -p bf-denoiser -- denoise -i in.CR3 -o out.dng   # --algo wavelet|nlbayes, --luma, --chroma; -i also takes a pattern
+cargo run -p bf-denoiser -- convert in.CR3 -o out.dng   # no denoising
+cargo run -p bf-denoiser -- noise in.CR3          # noise report
 ```
 
 Before committing, run `cargo fmt --all`, then clippy with `-D warnings` and `cargo test --workspace`; all must pass. CI (`.github/workflows/ci.yml`) runs the same on every push and pull request to `dev` and `main`, and adds `cargo deny check`, rustdoc with `-D warnings` and an MSRV build on pull requests to `main`.
@@ -25,7 +25,7 @@ Before committing, run `cargo fmt --all`, then clippy with `-D warnings` and `ca
 
 Tests that need real camera files read the dataset directory from `BFD_DATASET` (locally `~/datasets/bf-denoiser`, described by its `NOTES.md` and `index.csv`). Without it they print `skipped: BFD_DATASET is not set` and pass, which is what CI does: every CI test is synthetic. Two optional checks also need `BFD_PYTHON`, a Python with `rawpy` and `numpy` (it runs `scripts/compare_libraw.py` to compare the pixels LibRaw reads from the CR3 and from our DNG), and `exiftool` on the `PATH`.
 
-The noise dataset test compares the single-photo estimate with ground truth from the bias series and burst pairs. The quality dataset test compares denoised frames with the mean of their burst; run it in release, one series at a time if you want its tables readable.
+The noise dataset test compares the single-photo estimate with ground truth from the bias series and burst pairs. The quality dataset test compares denoised frames with the mean of their burst; run it in release, one series at a time if you want its tables readable. NL-Bayes is compared on a crop there; the ignored tests of the same file score it on whole frames (add `--ignored`, about 10 minutes on a Raspberry Pi 5).
 
 ```sh
 BFD_DATASET=~/datasets/bf-denoiser BFD_PYTHON=~/.local/venvs/bfd-data/bin/python \
@@ -37,6 +37,8 @@ BFD_DATASET=~/datasets/bf-denoiser \
 cargo bench -p bfd-core                                  # split, merge, PSNR, SSIM, noise estimation, denoiser
 BFD_DATASET=~/datasets/bf-denoiser cargo bench -p bfd-io # decode and DNG write
 ```
+
+Technical documentation lives in `docs/technical/`, written for humans (load `humanizer`): what each part does, why it was designed that way, the formulas with their references, and the measured numbers. Write or update it in the same pull request as the code it describes, never as a separate catch-up task. A reader who knows Rust but not this project should understand a module from its page without reading the code first.
 
 When a camera, a format or a dataset series is added, or a dataset test starts or stops covering one, update `docs/cameras.md` in the same pull request.
 
@@ -50,6 +52,7 @@ crates/
   bfd-io/     File I/O: RAW decoding and DNG writing with rawler (LGPL-2.1), metadata passthrough.
   bfd-cli/    The `bfd` binary, a thin layer over the two crates above.
 docs/            User documentation. cameras.md lists the supported cameras.
+docs/technical/  Technical documentation: pipeline.md (start here), file-handling.md, noise-model.md, wavelet-denoiser.md, nl-bayes.md.
 scripts/         Helper scripts for local checks (compare_libraw.py).
 .agents/skills/  Agent skills (source of truth). .claude/skills links here; OpenCode and Codex read .agents/skills.
 ROADMAP.md       What comes next, milestone by milestone.

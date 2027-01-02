@@ -278,6 +278,78 @@ fn zero_strengths_keep_the_input_mosaic() {
 }
 
 #[test]
+fn nlbayes_at_defaults_beats_wavelet_on_the_synthetic_scene() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let (clean, mosaic, _) = common::synthetic_scene();
+    let input = common::write_input(dir.path(), &mosaic, "noisy.dng");
+    let wavelet_output = dir.path().join("wavelet.dng");
+    let nl_bayes_output = dir.path().join("nlbayes.dng");
+
+    assert_success(&denoise(
+        &[input.as_path()],
+        &wavelet_output,
+        &["--algo", "wavelet"],
+    ));
+    assert_success(&denoise(
+        &[input.as_path()],
+        &nl_bayes_output,
+        &["--algo", "nlbayes"],
+    ));
+
+    let wavelet_error = mean_squared_error(&decoded_mosaic(&wavelet_output).split(), &clean);
+    let nl_bayes_error = mean_squared_error(&decoded_mosaic(&nl_bayes_output).split(), &clean);
+    assert!(
+        nl_bayes_error < wavelet_error,
+        "NL-Bayes MSE {nl_bayes_error:.6e} should be lower than wavelet MSE {wavelet_error:.6e}"
+    );
+}
+
+#[test]
+fn nl_bayes_alias_writes_the_same_bytes() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let (_, mosaic, _) = common::synthetic_scene();
+    let input = common::write_input(dir.path(), &mosaic, "noisy.dng");
+    let primary_output = dir.path().join("primary.dng");
+    let alias_output = dir.path().join("alias.dng");
+
+    assert_success(&denoise(
+        &[input.as_path()],
+        &primary_output,
+        &["--algo", "nlbayes"],
+    ));
+    assert_success(&denoise(
+        &[input.as_path()],
+        &alias_output,
+        &["--algo", "nl-bayes"],
+    ));
+
+    let primary = fs::read(&primary_output).expect("read primary output");
+    let alias = fs::read(&alias_output).expect("read alias output");
+    assert_eq!(primary, alias, "nl-bayes alias should write the same bytes");
+}
+
+#[test]
+fn nlbayes_zero_strengths_keep_the_input_mosaic() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let (_, mosaic, _) = common::synthetic_scene();
+    let input = common::write_input(dir.path(), &mosaic, "noisy.dng");
+    let output = dir.path().join("out.dng");
+
+    let result = denoise(
+        &[input.as_path()],
+        &output,
+        &["--algo", "nlbayes", "--luma", "0", "--chroma", "0"],
+    );
+
+    assert_success(&result);
+    assert_eq!(
+        decoded_mosaic(&output),
+        mosaic,
+        "zero strengths should preserve every sample for NL-Bayes"
+    );
+}
+
+#[test]
 fn default_strengths_match_explicit_defaults_and_other_strength_differs() {
     let dir = tempfile::tempdir().expect("create temp dir");
     let (_, mosaic, _) = common::synthetic_scene();
@@ -509,18 +581,21 @@ fn help_lists_denoise_first_and_shows_defaults() {
         .expect("bfd should run");
     assert!(result.status.success(), "denoise --help should succeed");
     let stdout = String::from_utf8_lossy(&result.stdout);
+    let collapsed = stdout.split_whitespace().collect::<Vec<_>>().join(" ");
     for expected in [
         "--input",
         "--output",
         "--luma",
         "--chroma",
         "--algo",
-        "[default: 35]",
-        "[default: 50]",
+        "[default: 35 with wavelet, 85 with nlbayes]",
+        "[default: 50 with wavelet, 100 with nlbayes]",
         "[default: wavelet]",
+        "fast: à trous wavelets, a few seconds per photo",
+        "slower and stronger: nl-bayes, keeps fine textures better",
     ] {
         assert!(
-            stdout.contains(expected),
+            collapsed.to_ascii_lowercase().contains(expected),
             "denoise help should contain {expected:?}: {stdout:?}"
         );
     }
