@@ -38,7 +38,7 @@ cargo bench -p bfd-core                                  # split, merge, PSNR, S
 BFD_DATASET=~/datasets/bf-denoiser cargo bench -p bfd-io # decode and DNG write
 ```
 
-Technical documentation lives in `docs/technical/`, written for humans (load `humanizer`): what each part does, why it was designed that way, the formulas with their references, and the measured numbers. Write or update it in the same pull request as the code it describes, never as a separate catch-up task. A reader who knows Rust but not this project should understand a module from its page without reading the code first.
+The README stays short: what the project is, a quick start of a few commands, links. Every command and option is documented in `docs/user-guide.md`, updated in the same pull request as the CLI. Technical documentation lives in `docs/technical/`, written for humans (load `humanizer`): what each part does, why it was designed that way, the formulas with their references, and the measured numbers. Write or update it in the same pull request as the code it describes, never as a separate catch-up task. A reader who knows Rust but not this project should understand a module from its page without reading the code first.
 
 When a camera, a format or a dataset series is added, or a dataset test starts or stops covering one, update `docs/cameras.md` in the same pull request.
 
@@ -51,7 +51,7 @@ crates/
   bfd-core/   Denoising core: image planes, noise model, denoisers. No I/O, no printing.
   bfd-io/     File I/O: RAW decoding and DNG writing with rawler (LGPL-2.1), metadata passthrough.
   bfd-cli/    The `bfd` binary, a thin layer over the two crates above.
-docs/            User documentation. cameras.md lists the supported cameras.
+docs/            User documentation: user-guide.md (commands and options), cameras.md (supported cameras).
 docs/technical/  Technical documentation: pipeline.md (start here), file-handling.md, noise-model.md, wavelet-denoiser.md, nl-bayes.md.
 scripts/         Helper scripts for local checks (compare_libraw.py).
 .agents/skills/  Agent skills (source of truth). .claude/skills links here; OpenCode and Codex read .agents/skills.
