@@ -588,7 +588,7 @@ fn help_lists_denoise_first_and_shows_defaults() {
         "--luma",
         "--chroma",
         "--algo",
-        "[default: 35 with wavelet, 70 with nlbayes]",
+        "[default: 35 with wavelet, 85 with nlbayes]",
         "[default: 50 with wavelet, 100 with nlbayes]",
         "[default: wavelet]",
         "fast: à trous wavelets, a few seconds per photo",

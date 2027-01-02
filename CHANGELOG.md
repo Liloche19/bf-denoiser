@@ -5,7 +5,7 @@ All notable changes to bf-denoiser. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 - `bfd denoise --algo nlbayes`, a second denoiser based on NL-Bayes. It keeps fine textures better than the wavelets and is much slower: about 75 seconds for a 32 MP photo on one core of a Raspberry Pi 5. `wavelet` stays the default.
-- `--luma` and `--chroma` now default to values that depend on the algorithm: 35 and 50 for `wavelet`, as before, 70 and 100 for `nlbayes`.
+- `--luma` and `--chroma` now default to values that depend on the algorithm: 35 and 50 for `wavelet`, as before, 85 and 100 for `nlbayes`.
 - Published on crates.io: `cargo install bf-denoiser` installs `bfd`; the libraries are `bfd-core` and `bfd-io`. The command line crate is now named `bf-denoiser`.
 
 ## [0.1.0] - 2027-01-01

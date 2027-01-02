@@ -24,7 +24,7 @@ pub(crate) struct DenoiseArgs {
     /// DNG file to write, or a directory for several inputs or a pattern.
     #[arg(short, long, value_name = "OUTPUT")]
     output: PathBuf,
-    /// Luminance strength: 0 is off, 100 the smoothest, lower keeps more grain [default: 35 with wavelet, 70 with nlbayes]
+    /// Luminance strength: 0 is off, 100 the smoothest, lower keeps more grain [default: 35 with wavelet, 85 with nlbayes]
     #[arg(
         long,
         value_parser = parse_strength,
