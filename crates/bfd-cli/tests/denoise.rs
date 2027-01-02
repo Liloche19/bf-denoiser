@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use bfd_core::{CfaPattern, Channel, Mosaic, MosaicFormat, Planes};
+use bfd_core::{BinFactor, CfaPattern, Channel, Mosaic, MosaicFormat, Planes, RgbImage, bin};
 use bfd_io::decode;
 use tempfile::TempDir;
 
@@ -18,6 +18,60 @@ fn denoise(inputs: &[&Path], output: &Path, extra: &[&str]) -> Output {
     }
     command.arg("-o").arg(output).args(extra);
     command.output().expect("bfd should run")
+}
+
+fn bfd_bin(input: &Path, output: &Path, extra: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bfd"));
+    command
+        .arg("bin")
+        .arg("-i")
+        .arg(input)
+        .arg("-o")
+        .arg(output);
+    command.args(extra).output().expect("bfd should run")
+}
+
+fn linear_samples(path: &Path) -> (usize, usize, Vec<u16>) {
+    let source = rawler::rawsource::RawSource::new(path)
+        .unwrap_or_else(|error| panic!("cannot open {}: {error}", path.display()));
+    let decoder = rawler::get_decoder(&source)
+        .unwrap_or_else(|error| panic!("cannot decode {}: {error}", path.display()));
+    let frame = decoder
+        .raw_image(
+            &source,
+            &rawler::decoders::RawDecodeParams::default(),
+            false,
+        )
+        .unwrap_or_else(|error| panic!("cannot read raw image of {}: {error}", path.display()));
+    assert_eq!(frame.cpp, 3, "expected 3 components in {}", path.display());
+    assert!(
+        matches!(
+            frame.photometric,
+            rawler::rawimage::RawPhotometricInterpretation::LinearRaw
+        ),
+        "expected LinearRaw in {}",
+        path.display()
+    );
+    let rawler::rawimage::RawImageData::Integer(samples) = frame.data else {
+        panic!("expected integer samples in {}", path.display());
+    };
+    (frame.width, frame.height, samples)
+}
+
+fn rgb_mse(samples: &[u16], clean: &RgbImage) -> f64 {
+    let mut total = 0.0_f64;
+    let mut count = 0_usize;
+    for (sample, pixel) in samples.as_chunks::<3>().0.iter().zip(clean.pixels()) {
+        for (channel, &value) in sample.iter().enumerate() {
+            let actual = f64::from(value) / 65_535.0;
+            let expected = f64::from(pixel[channel]);
+            let difference = actual - expected;
+            total += difference * difference;
+            count += 1;
+        }
+    }
+    let count = f64::from(u32::try_from(count).expect("sample count fits in u32"));
+    total / count
 }
 
 fn assert_success(result: &Output) -> String {
@@ -554,6 +608,123 @@ fn one_bad_file_does_not_stop_the_others() {
 }
 
 #[test]
+fn denoise_bin_denoises_then_bins_and_beats_plain_binning() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let (clean, mosaic, _) = common::synthetic_scene();
+    let input = common::write_input(dir.path(), &mosaic, "noisy.dng");
+    let clean_two = bin(&clean, BinFactor::Two).expect("clean planes bin");
+    let clean_four = bin(&clean, BinFactor::Four).expect("clean planes bin");
+    let baseline_two_path = dir.path().join("baseline-two.dng");
+    let baseline_four_path = dir.path().join("baseline-four.dng");
+    assert_success(&bfd_bin(&input, &baseline_two_path, &[]));
+    assert_success(&bfd_bin(&input, &baseline_four_path, &["--factor", "4"]));
+    let (_, _, baseline_two) = linear_samples(&baseline_two_path);
+    let (_, _, baseline_four) = linear_samples(&baseline_four_path);
+
+    let cases: [(&str, BinFactor, bool, &[&str]); 4] = [
+        ("bin", BinFactor::Two, false, &["--bin"]),
+        ("bin-4", BinFactor::Four, false, &["--bin", "4"]),
+        ("bin-equals-4", BinFactor::Four, false, &["--bin=4"]),
+        ("bin-before-input", BinFactor::Two, true, &[]),
+    ];
+    for (name, factor, before_input, extra) in cases {
+        let output = dir.path().join(format!("denoised-{name}.dng"));
+        let result = if before_input {
+            Command::new(env!("CARGO_BIN_EXE_bfd"))
+                .arg("denoise")
+                .arg("--bin")
+                .arg("-i")
+                .arg(&input)
+                .arg("-o")
+                .arg(&output)
+                .output()
+                .expect("bfd should run")
+        } else {
+            denoise(&[input.as_path()], &output, extra)
+        };
+
+        assert_success(&result);
+        let (width, height, samples) = linear_samples(&output);
+        assert_eq!(
+            (width, height),
+            (
+                mosaic.width() / factor.side(),
+                mosaic.height() / factor.side()
+            ),
+            "wrong output size for {name}"
+        );
+        let (clean_image, baseline) = if factor == BinFactor::Two {
+            (&clean_two, baseline_two.as_slice())
+        } else {
+            (&clean_four, baseline_four.as_slice())
+        };
+        let baseline_mse = rgb_mse(baseline, clean_image);
+        let denoised_mse = rgb_mse(&samples, clean_image);
+        assert!(
+            denoised_mse * 4.0 <= baseline_mse,
+            "{name}: denoised MSE {denoised_mse:.6e} should be at least 4 times lower than plain binning MSE {baseline_mse:.6e}"
+        );
+    }
+}
+
+#[test]
+fn denoise_bin_with_zero_strengths_matches_bin() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let (_, scene_mosaic, _) = common::synthetic_scene();
+    let small_format =
+        MosaicFormat::new(CfaPattern::Rggb, [2047; 4], 16_383, 14).expect("valid small format");
+    let small_mosaic =
+        Mosaic::new(64, 48, vec![8192; 64 * 48], small_format).expect("valid small mosaic");
+
+    for (name, mosaic) in [("small", &small_mosaic), ("scene", &scene_mosaic)] {
+        let input = common::write_input(dir.path(), mosaic, &format!("{name}.dng"));
+        let bin_output = dir.path().join(format!("{name}-bin.dng"));
+        let denoise_output = dir.path().join(format!("{name}-denoise.dng"));
+        assert_success(&bfd_bin(&input, &bin_output, &[]));
+        let result = denoise(
+            &[input.as_path()],
+            &denoise_output,
+            &["--luma", "0", "--chroma", "0", "--bin"],
+        );
+        assert_success(&result);
+
+        let (bin_width, bin_height, bin_samples) = linear_samples(&bin_output);
+        let (denoise_width, denoise_height, denoise_samples) = linear_samples(&denoise_output);
+        assert_eq!(
+            (bin_width, bin_height),
+            (denoise_width, denoise_height),
+            "size differs for {name}"
+        );
+        assert_eq!(bin_samples, denoise_samples, "samples differ for {name}");
+    }
+}
+
+#[test]
+fn rejects_invalid_bin_factor_with_exit_code_two() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let (_, mosaic, _) = common::synthetic_scene();
+    let input = common::write_input(dir.path(), &mosaic, "noisy.dng");
+    let output = dir.path().join("out.dng");
+
+    for args in [&["--bin", "3"][..], &["--bin=3"][..]] {
+        let result = denoise(&[input.as_path()], &output, args);
+
+        assert_eq!(
+            result.status.code(),
+            Some(2),
+            "{args:?} should be a usage error: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            stderr.contains("expected 2 or 4"),
+            "error for {args:?} should explain the valid values, got {stderr:?}"
+        );
+        assert!(!output.exists(), "no output should be written for {args:?}");
+    }
+}
+
+#[test]
 fn help_lists_denoise_first_and_shows_defaults() {
     let result = Command::new(env!("CARGO_BIN_EXE_bfd"))
         .arg("--help")
@@ -588,6 +759,8 @@ fn help_lists_denoise_first_and_shows_defaults() {
         "--luma",
         "--chroma",
         "--algo",
+        "--bin",
+        "bin the denoised photo: each n-by-n block of photosites becomes one rgb pixel, written as a linear dng [2 when given alone]",
         "[default: 35 with wavelet, 85 with nlbayes]",
         "[default: 50 with wavelet, 100 with nlbayes]",
         "[default: wavelet]",

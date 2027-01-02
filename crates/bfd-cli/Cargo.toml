@@ -23,6 +23,7 @@ clap.workspace = true
 glob.workspace = true
 
 [dev-dependencies]
+rawler.workspace = true
 tempfile.workspace = true
 
 [lints]

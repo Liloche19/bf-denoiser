@@ -5,8 +5,8 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use bfd_core::{BurstAverage, CfaPattern, Channel, Plane};
-use bfd_io::{CropArea, OutputBits, decode, write_dng};
+use bfd_core::{BinFactor, BurstAverage, CfaPattern, Channel, Plane, RgbImage, bin};
+use bfd_io::{CropArea, OutputBits, PreviewMode, decode, write_dng, write_linear_dng};
 
 #[test]
 fn iso100_cr3_decodes_with_its_levels() {
@@ -583,6 +583,21 @@ fn exiftool_json(path: &Path) -> String {
     String::from_utf8(output.stdout).expect("exiftool output is UTF-8")
 }
 
+fn exiftool_numeric_json(path: &Path) -> String {
+    let output = Command::new("exiftool")
+        .args(["-j", "-G1", "-a", "-n"])
+        .arg(path)
+        .output()
+        .expect("run exiftool");
+    assert!(
+        output.status.success(),
+        "exiftool -n failed for {}: {}",
+        path.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("exiftool output is UTF-8")
+}
+
 fn json_scalar(raw: &str) -> String {
     let raw = raw.trim().trim_end_matches(',');
     let Some(inner) = raw
@@ -735,4 +750,241 @@ fn exiftool_shows_the_required_tags() {
         "16383",
         "WhiteLevel"
     );
+}
+
+fn exiftool_sub_ifd_value(json: &str, tag: &str) -> Option<String> {
+    exiftool_value(json, &format!("SubIFD:{tag}"))
+}
+
+fn scaled_crop_expected(
+    crop: CropArea,
+    image_width: usize,
+    image_height: usize,
+    side: usize,
+) -> (usize, usize, usize, usize) {
+    let left = crop.left.div_ceil(side).min(image_width);
+    let top = crop.top.div_ceil(side).min(image_height);
+    let right = (crop.left + crop.width) / side;
+    let right = right.min(image_width);
+    let bottom = (crop.top + crop.height) / side;
+    let bottom = bottom.min(image_height);
+    if left >= right || top >= bottom {
+        (0, 0, image_width, image_height)
+    } else {
+        (left, top, right - left, bottom - top)
+    }
+}
+
+fn assert_linear_raw_tags(
+    linear_json: &str,
+    image: &RgbImage,
+    crop: CropArea,
+    side: usize,
+    context: &str,
+) {
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "PhotometricInterpretation").as_deref(),
+        Some("34892"),
+        "PhotometricInterpretation for {context}"
+    );
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "SamplesPerPixel").as_deref(),
+        Some("3"),
+        "SamplesPerPixel for {context}"
+    );
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "BitsPerSample").as_deref(),
+        Some("16 16 16"),
+        "BitsPerSample for {context}"
+    );
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "WhiteLevel").as_deref(),
+        Some("65535 65535 65535"),
+        "WhiteLevel for {context}"
+    );
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "BlackLevel").as_deref(),
+        Some("0 0 0"),
+        "BlackLevel for {context}"
+    );
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "ActiveArea"),
+        Some(format!("0 0 {} {}", image.height(), image.width())),
+        "ActiveArea for {context}"
+    );
+    let (left, top, width, height) =
+        scaled_crop_expected(crop, image.width(), image.height(), side);
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "DefaultCropOrigin"),
+        Some(format!("{left} {top}")),
+        "DefaultCropOrigin for {context}"
+    );
+    assert_eq!(
+        exiftool_sub_ifd_value(linear_json, "DefaultCropSize"),
+        Some(format!("{width} {height}")),
+        "DefaultCropSize for {context}"
+    );
+}
+
+fn assert_metadata_matches_mosaic(mosaic_json: &str, linear_json: &str, context: &str) {
+    for key in [
+        "IFD0:Make",
+        "IFD0:Model",
+        "IFD0:Orientation",
+        "IFD0:ColorMatrix1",
+        "IFD0:ColorMatrix2",
+        "IFD0:CalibrationIlluminant1",
+        "IFD0:CalibrationIlluminant2",
+        "IFD0:AsShotNeutral",
+        "ExifIFD:LensModel",
+        "ExifIFD:ISO",
+        "ExifIFD:ExposureTime",
+        "ExifIFD:FNumber",
+        "ExifIFD:FocalLength",
+        "ExifIFD:DateTimeOriginal",
+    ] {
+        let mosaic_value = exiftool_value(mosaic_json, key)
+            .unwrap_or_else(|| panic!("mosaic DNG missing {key} for {context}"));
+        let linear_value = exiftool_value(linear_json, key)
+            .unwrap_or_else(|| panic!("linear DNG missing {key} for {context}"));
+        assert_eq!(linear_value, mosaic_value, "{key} differs for {context}");
+    }
+}
+
+#[test]
+fn linear_dng_exiftool_tags_match_the_mosaic_dng() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let available = Command::new("exiftool")
+        .arg("-ver")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !available {
+        println!("skipped: exiftool is not available");
+        return;
+    }
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let raws = [
+        common::first_raw(&dataset, "rafales/iso100"),
+        dataset.join("eos70d/rafales/iso1600/IMG_6827.CR2"),
+    ];
+
+    for (file_index, raw_path) in raws.iter().enumerate() {
+        let original = decode(raw_path)
+            .unwrap_or_else(|error| panic!("cannot decode {}: {error}", raw_path.display()));
+        let crop = original
+            .metadata
+            .default_crop()
+            .expect("dataset frames have a default crop");
+        for factor in [BinFactor::Two, BinFactor::Four] {
+            let side = factor.side();
+            let image = bin(&original.mosaic.split(), factor)
+                .unwrap_or_else(|error| panic!("cannot bin {}: {error}", raw_path.display()));
+            let mosaic_path = dir.path().join(format!("mosaic{file_index}-{side}.dng"));
+            let linear_path = dir.path().join(format!("linear{file_index}-{side}.dng"));
+            write_dng(
+                &mosaic_path,
+                &original.mosaic,
+                &original.metadata,
+                OutputBits::Original,
+            )
+            .expect("mosaic DNG should write");
+            write_linear_dng(
+                &linear_path,
+                &image,
+                factor,
+                &original.metadata,
+                PreviewMode::Embedded,
+            )
+            .expect("linear DNG should write");
+
+            let mosaic_json = exiftool_numeric_json(&mosaic_path);
+            let linear_json = exiftool_numeric_json(&linear_path);
+            let context = format!("{} at factor {side}", raw_path.display());
+
+            assert_linear_raw_tags(&linear_json, &image, crop, side, &context);
+            assert_metadata_matches_mosaic(&mosaic_json, &linear_json, &context);
+
+            let preview = exiftool_binary(&linear_path, "-PreviewImage")
+                .unwrap_or_else(|| panic!("linear DNG missing PreviewImage for {context}"));
+            assert!(
+                preview.starts_with(&[0xFF, 0xD8]),
+                "PreviewImage should start with JPEG SOI for {context}"
+            );
+            let thumbnail = exiftool_binary(&linear_path, "-ThumbnailTIFF")
+                .unwrap_or_else(|| panic!("linear DNG missing ThumbnailTIFF for {context}"));
+            assert!(
+                thumbnail.starts_with(b"II*\0") || thumbnail.starts_with(b"MM\0*"),
+                "ThumbnailTIFF should be a TIFF image for {context}"
+            );
+        }
+    }
+}
+
+#[test]
+fn linear_dng_matches_libraw_binned_pixels() {
+    let Some(dataset) = common::dataset() else {
+        println!("skipped: BFD_DATASET is not set");
+        return;
+    };
+    let Some(python) = std::env::var_os("BFD_PYTHON").filter(|value| !value.is_empty()) else {
+        println!("skipped: BFD_PYTHON is not set");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check_linear_dng.py");
+    let raws = [
+        common::first_raw(&dataset, "rafales/iso100"),
+        dataset.join("eos70d/rafales/iso1600/IMG_6827.CR2"),
+    ];
+
+    for (file_index, raw_path) in raws.iter().enumerate() {
+        let original = decode(raw_path)
+            .unwrap_or_else(|error| panic!("cannot decode {}: {error}", raw_path.display()));
+        for factor in [BinFactor::Two, BinFactor::Four] {
+            let side = factor.side();
+            let image = bin(&original.mosaic.split(), factor)
+                .unwrap_or_else(|error| panic!("cannot bin {}: {error}", raw_path.display()));
+            let mosaic_path = dir.path().join(format!("mosaic{file_index}-{side}.dng"));
+            let linear_path = dir.path().join(format!("linear{file_index}-{side}.dng"));
+            write_dng(
+                &mosaic_path,
+                &original.mosaic,
+                &original.metadata,
+                OutputBits::Original,
+            )
+            .expect("mosaic DNG should write");
+            write_linear_dng(
+                &linear_path,
+                &image,
+                factor,
+                &original.metadata,
+                PreviewMode::Embedded,
+            )
+            .expect("linear DNG should write");
+
+            let output = Command::new(&python)
+                .arg(&script)
+                .arg(raw_path)
+                .arg(&mosaic_path)
+                .arg(&linear_path)
+                .arg(side.to_string())
+                .output()
+                .expect("run check_linear_dng.py");
+
+            assert!(
+                output.status.success(),
+                "check_linear_dng.py failed for {} at factor {side}: {}",
+                raw_path.display(),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            println!(
+                "{} at factor {side}: {}",
+                raw_path.display(),
+                String::from_utf8_lossy(&output.stdout)
+            );
+        }
+    }
 }
