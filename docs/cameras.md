@@ -25,7 +25,7 @@ Other Canon cameras that write CR3 or CR2 files and that rawler decodes. They go
 
 ## Not supported yet
 
-- Nikon, Sony and every other brand. They come with step 8 of the [roadmap](../ROADMAP.md). Some files may already decode, but nothing about them has been checked.
+- Nikon, Sony and every other brand. They come one family at a time from v0.6.0 (step 10 of the [roadmap](../ROADMAP.md)). Some files may already decode, but nothing about them has been checked.
 - C-RAW, Canon's lossy compressed RAW. Compression changes the noise, and we have no test files.
 - Dual Pixel RAW.
 - S-RAW and M-RAW, which are not Bayer mosaics any more.
