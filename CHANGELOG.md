@@ -4,6 +4,8 @@ All notable changes to bf-denoiser. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+- A shorter README with a quick start; every command and option is now described in the [user guide](docs/user-guide.md).
+
 ## [0.2.0] - 2027-01-02
 
 - `bfd denoise --algo nlbayes`, a second denoiser based on NL-Bayes. It keeps fine textures better than the wavelets and is much slower: about 75 seconds for a 32 MP photo on one core of a Raspberry Pi 5, 33 to 41 seconds on recent x86 PCs. `wavelet` stays the default.
