@@ -139,7 +139,7 @@ Single thread, whole command from the RAW file to the DNG. NL-Bayes is single-th
 | 70D CR2, 20 MP | Intel i5-11600K, portable build | 0.88 s, 377 MB peak | 23.0 s, 515 MB peak |
 | 70D CR2, 20 MP | Intel Core Ultra 7 155H (laptop), portable build | 0.86 s, 376 MB peak | 18.9 s, 513 MB peak |
 
-All machines ran the same files, `024A0273.CR3` (ISO 6400) and `IMG_6827.CR2` (ISO 1600), with the same protocol. The full reports are in [performance/](performance/): [Raspberry Pi 5](performance/2027-01-02-arm64-raspberry-pi-5.md), and the x86 ones, with criterion benchmarks [i5-11600K](performance/2027-01-02-x86-i5-11600K.md) and [Core Ultra 7 155H](performance/2027-01-02-x86-ultra7-155H.md) (the laptop throttled during the runs, so its numbers are slightly pessimistic).
+All machines ran the same files, `024A0273.CR3` (ISO 6400) and `IMG_6827.CR2` (ISO 1600), with the same protocol. The full reports are in [performance/](performance/): [Raspberry Pi 5](performance/2027-01-02-arm64-raspberry-pi-5.md), and the x86 ones: [i5-11600K](performance/2027-01-02-x86-i5-11600K.md) and [Core Ultra 7 155H](performance/2027-01-02-x86-ultra7-155H.md) (the laptop throttled during the runs, so its numbers are slightly pessimistic).
 
 The `nl_bayes_2mp` benchmark takes 3.9 s on the Pi and 2.15 s on the i5 on a sixteenth of a synthetic 32 MP image. Real photos take longer because fewer groups pass the flat test, which skips the matrix work. The time does not depend on the strengths.
 
