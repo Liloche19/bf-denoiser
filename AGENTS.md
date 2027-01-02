@@ -14,7 +14,8 @@ cargo run -p bf-denoiser -- --help          # the `bfd` command
 cargo fmt --all                          # format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run --release -p bf-denoiser -- denoise -i in.CR3 -o out.dng   # --algo wavelet|nlbayes, --luma, --chroma; -i also takes a pattern
+cargo run --release -p bf-denoiser -- denoise -i in.CR3 -o out.dng   # --algo wavelet|nlbayes, --luma, --chroma, --bin [2|4]; -i also takes a pattern
+cargo run --release -p bf-denoiser -- bin -i in.CR3 -o out.dng   # --factor 2|4, linear DNG
 cargo run -p bf-denoiser -- convert in.CR3 -o out.dng   # no denoising
 cargo run -p bf-denoiser -- noise in.CR3          # noise report
 ```
@@ -23,7 +24,7 @@ Before committing, run `cargo fmt --all`, then clippy with `-D warnings` and `ca
 
 ### Dataset tests and benchmarks
 
-Tests that need real camera files read the dataset directory from `BFD_DATASET` (locally `~/datasets/bf-denoiser`, described by its `NOTES.md` and `index.csv`). Without it they print `skipped: BFD_DATASET is not set` and pass, which is what CI does: every CI test is synthetic. Two optional checks also need `BFD_PYTHON`, a Python with `rawpy` and `numpy` (it runs `scripts/compare_libraw.py` to compare the pixels LibRaw reads from the CR3 and from our DNG), and `exiftool` on the `PATH`.
+Tests that need real camera files read the dataset directory from `BFD_DATASET` (locally `~/datasets/bf-denoiser`, described by its `NOTES.md` and `index.csv`). Without it they print `skipped: BFD_DATASET is not set` and pass, which is what CI does: every CI test is synthetic. Two optional checks also need `BFD_PYTHON`, a Python with `rawpy` and `numpy` (it runs `scripts/compare_libraw.py` to compare the pixels LibRaw reads from the CR3 and from our DNG, and `scripts/check_linear_dng.py` to compare LibRaw's binned pixels from the RAW with our linear DNG), and `exiftool` on the `PATH`.
 
 The noise dataset test compares the single-photo estimate with ground truth from the bias series and burst pairs. The quality dataset test compares denoised frames with the mean of their burst; run it in release, one series at a time if you want its tables readable. NL-Bayes is compared on a crop there; the ignored tests of the same file score it on whole frames (add `--ignored`, about 10 minutes on a Raspberry Pi 5).
 
@@ -52,8 +53,8 @@ crates/
   bfd-io/     File I/O: RAW decoding and DNG writing with rawler (LGPL-2.1), metadata passthrough.
   bfd-cli/    The `bfd` binary, a thin layer over the two crates above.
 docs/            User documentation: user-guide.md (commands and options), cameras.md (supported cameras).
-docs/technical/  Technical documentation: pipeline.md (start here), file-handling.md, noise-model.md, wavelet-denoiser.md, nl-bayes.md.
-scripts/         Helper scripts for local checks (compare_libraw.py).
+docs/technical/  Technical documentation: pipeline.md (start here), file-handling.md, noise-model.md, wavelet-denoiser.md, nl-bayes.md, binning.md.
+scripts/         Helper scripts for local checks (compare_libraw.py, check_linear_dng.py).
 .agents/skills/  Agent skills (source of truth). .claude/skills links here; OpenCode and Codex read .agents/skills.
 ROADMAP.md       What comes next, milestone by milestone.
 CHANGELOG.md     User-facing changes per release.

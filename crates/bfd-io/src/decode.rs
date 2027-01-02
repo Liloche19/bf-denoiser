@@ -147,7 +147,7 @@ pub fn decode(path: &Path) -> Result<RawImage, Error> {
         return Err(unsupported(
             path,
             format!(
-                "image has {} components per pixel, expected 1 for a Bayer mosaic",
+                "image has {} components per pixel, expected 1 for a Bayer mosaic; it is already demosaiced and cannot be denoised again",
                 frame.cpp
             ),
         ));

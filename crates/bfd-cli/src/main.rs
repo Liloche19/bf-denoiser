@@ -1,17 +1,19 @@
 //! `bfd`, the bf-denoiser command line tool.
 //!
-//! `denoise` denoises RAW files into DNGs, `convert` writes a RAW file back as
-//! a DNG without denoising, and `noise` prints the estimated noise model of a
-//! RAW file.
+//! `denoise` denoises RAW files into DNGs, `bin` bins RAW files into linear
+//! DNGs, `convert` writes a RAW file back as a DNG without denoising, and
+//! `noise` prints the estimated noise model of a RAW file.
 
+mod bin;
 mod denoise;
+mod jobs;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use bfd_core::{
-    Channel, Mosaic, NoiseError, NoiseEstimate, Planes, ReadNoiseSource, estimate_noise,
+    BinFactor, Channel, Mosaic, NoiseError, NoiseEstimate, Planes, ReadNoiseSource, estimate_noise,
 };
 use bfd_io::{DngOptions, OutputBits, PreviewMode, decode, write_dng_with_options};
 use clap::{Parser, Subcommand};
@@ -28,6 +30,8 @@ struct Cli {
 enum Command {
     /// Denoise RAW files and write DNGs.
     Denoise(denoise::DenoiseArgs),
+    /// Bin RAW files: each N-by-N block of photosites becomes one RGB pixel, written as a linear DNG.
+    Bin(bin::BinArgs),
     /// Convert a RAW file to DNG without denoising.
     Convert {
         /// Input RAW file.
@@ -53,6 +57,7 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::Denoise(args) => denoise::run(&args),
+        Command::Bin(args) => bin::run(&args),
         Command::Convert {
             input,
             output,
@@ -143,5 +148,13 @@ fn parse_bits(value: &str) -> Result<OutputBits, String> {
     match value {
         "16" => Ok(OutputBits::Sixteen),
         other => Err(format!("expected 16, got {other}")),
+    }
+}
+
+fn parse_factor(value: &str) -> Result<BinFactor, String> {
+    match value {
+        "2" => Ok(BinFactor::Two),
+        "4" => Ok(BinFactor::Four),
+        other => Err(format!("expected 2 or 4, got {other}")),
     }
 }

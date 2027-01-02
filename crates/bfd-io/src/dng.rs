@@ -187,7 +187,23 @@ pub fn write_dng_with_options(
     let bits = options.bits;
     validate_mosaic(mosaic, metadata)?;
     let frame = prepare_frame(path, mosaic, metadata, bits)?;
-    let preview = match options.preview {
+    write_atomic(
+        path,
+        &frame,
+        metadata,
+        options.preview,
+        &metadata.dng_raw_tags,
+    )
+}
+
+pub(crate) fn write_atomic(
+    path: &Path,
+    frame: &RawImage,
+    metadata: &Metadata,
+    preview_mode: PreviewMode,
+    raw_tags: &[(u16, Value)],
+) -> Result<(), Error> {
+    let preview = match preview_mode {
         PreviewMode::Embedded => metadata.preview.as_ref(),
         PreviewMode::None => None,
     };
@@ -204,7 +220,7 @@ pub fn write_dng_with_options(
         .map_err(|source| write_error(path, source))?;
     {
         let mut buffered = BufWriter::new(&temp);
-        write_stream(&mut buffered, &frame, metadata, preview)
+        write_stream(&mut buffered, frame, metadata, raw_tags, preview)
             .map_err(|source| write_error(path, source))?;
         buffered
             .flush()
@@ -408,6 +424,7 @@ fn write_stream<W: Write + Seek>(
     writer: W,
     frame: &RawImage,
     metadata: &Metadata,
+    raw_tags: &[(u16, Value)],
     preview: Option<&DynamicImage>,
 ) -> Result<(), rawler::dng::writer::DngError> {
     let mut dng = DngWriter::new(writer, DNG_VERSION_V1_4)?;
@@ -423,12 +440,8 @@ fn write_stream<W: Write + Seek>(
         DngPhotometricConversion::Original,
         1,
     )?;
-    raw.ifd_mut().copy(
-        metadata
-            .dng_raw_tags
-            .iter()
-            .map(|(tag, value)| (tag, value)),
-    );
+    raw.ifd_mut()
+        .copy(raw_tags.iter().map(|(tag, value)| (tag, value)));
     raw.finalize()?;
     if let Some(image) = preview {
         let mut preview_ifd = dng.subframe(1);

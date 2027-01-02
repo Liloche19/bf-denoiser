@@ -80,6 +80,10 @@ The raw image is the full sensor frame, masked borders included, with `ActiveAre
 
 `write_dng_with_options` creates a temporary file in the same directory as the target, writes and flushes the DNG, and renames it into place at the end. A failure removes the temporary file and leaves no partial output file. The option values and metadata are validated before the temporary file is created.
 
+### Linear DNG
+
+`bfd bin` and `bfd denoise --bin` write a linear DNG from [`crates/bfd-io/src/linear.rs`](../../crates/bfd-io/src/linear.rs). The IFD layout is the same: the raw image goes in SubIFD 0 when a preview is embedded and in IFD0 otherwise. The raw image has three 16-bit samples per pixel, `PhotometricInterpretation` set to `LinearRaw` and no CFA pattern, so `decode` refuses the file as input. [Binning](binning.md) gives the scaling, crop, dropped tags and measured checks.
+
 ## What is kept and dropped
 
 ### Kept
@@ -90,4 +94,4 @@ The output keeps make, model, serial number, lens model, aperture, shutter speed
 
 The embedded original file and its digests, which `dnglab` can store, are not copied. The `MaskedAreas` tag is cleared: rawler fills it from its camera database, where it can overlap the active area, and LibRaw would then compute another black level from our DNG instead of using the `BlackLevel` tag we write. Canon's MakerNotes, the block of settings private to the camera maker, do not reach the DNG of a CR3 or CR2, because rawler does not pass them on. The lens, exposure and color data above come from standard tags and do not depend on them. For DNG input, `remove_unsafe_makernotes` also drops them when the source marks them unsafe to copy (`MakerNoteSafety` = 0). Compared with `dnglab convert`, no metadata tag is missing ([PR #3](https://github.com/Liloche19/bf-denoiser/pull/3)). The white level differs: a dnglab built from its development branch writes Canon's specular white level, 13036 on the R7 at ISO 100.
 
-White balance, lens correction and demosaicing are never applied. The pixels stay linear and mosaiced, and the camera's as-shot white balance is stored as metadata for the editor to apply as usual.
+White balance and lens correction are never applied. Demosaicing is not applied either, so the pixels of a mosaic DNG stay linear and mosaiced, and the camera's as-shot white balance is stored as metadata for the editor to apply as usual. The [linear DNG](binning.md) written by binning is the exception: it is already in color.

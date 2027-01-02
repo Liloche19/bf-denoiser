@@ -4,6 +4,9 @@ All notable changes to bf-denoiser. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+- `bfd bin -i photo.CR3 -o photo.dng [--factor 2|4]` and `bfd denoise --bin [2|4]`: binning turns each 2x2 or 4x4 block of photosites into one RGB pixel and writes a linear DNG. With 2x2, red and blue keep their noise and green drops by √2; with 4x4 every channel's noise drops by about half. The result is already in color, keeps the camera metadata and white balance as shot, and cannot be denoised afterwards.
+- `bfd-core`: `bin`, `BinFactor` and `RgbImage` average the normalised planes into RGB pixels and set a channel to white when any of its photosites is at white.
+- `bfd-io`: `write_linear_dng` writes a binned image as a linear DNG with the same metadata, preview and atomic rename as the mosaic DNG. `scripts/check_linear_dng.py` compares LibRaw's binned pixels with the file.
 - A shorter README with a quick start; every command and option is now described in the [user guide](docs/user-guide.md).
 
 ## [0.2.0] - 2027-01-02
