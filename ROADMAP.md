@@ -27,7 +27,7 @@ What is planned, in order. Each milestone ends when its "done when" holds.
 
 ## v0.5.0: graphical application
 
-9. **GUI**, a classic denoising tool with a before and after view (iced is the likely toolkit).
+9. **GUI**, a classic denoising tool with a before and after view, built with [iced](https://iced.rs).
 
 ## v0.6.0 and after: more cameras and formats
 

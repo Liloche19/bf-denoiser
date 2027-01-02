@@ -35,7 +35,7 @@ Open the DNG in your RAW editor like any other photo, and turn its own noise red
 `--algo` picks the algorithm:
 
 - `wavelet` (default) takes a few seconds per photo. Its defaults are `--luma 35 --chroma 50`.
-- `nlbayes` keeps fine textures such as small print, fabric or foliage better, and takes a little over a minute for a 32 MP photo on a Raspberry Pi 5. Multithreading comes in v0.4.0. Its defaults are `--luma 70 --chroma 100`.
+- `nlbayes` keeps fine textures such as small print, fabric or foliage better, and takes a little over a minute for a 32 MP photo on a Raspberry Pi 5. Multithreading comes in v0.4.0. Its defaults are `--luma 85 --chroma 100`.
 
 The two strength scales differ: with `wavelet`, 50 already removes the noise the model predicts, and with `nlbayes`, 100 does.
 

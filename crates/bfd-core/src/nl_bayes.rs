@@ -91,7 +91,7 @@ fn multiply_add(a: f32, b: f32, c: f32) -> f32 {
 /// final blend `t + fraction * (estimate - t)` removes that share of the
 /// predicted noise: 0 keeps the input exactly, 100 removes all the noise the
 /// model predicts, and 70 leaves 30% of the grain amplitude. The default is
-/// luma 70 and chroma 100. With both strengths zero, or with an image smaller
+/// luma 85 and chroma 100. With both strengths zero, or with an image smaller
 /// than the 5x5 patch, the input planes are returned unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NlBayes {
@@ -101,7 +101,7 @@ pub struct NlBayes {
 
 impl NlBayes {
     /// Default luminance strength.
-    pub const DEFAULT_LUMA: Strength = Strength(70);
+    pub const DEFAULT_LUMA: Strength = Strength(85);
     /// Default chrominance strength.
     pub const DEFAULT_CHROMA: Strength = Strength(100);
 
@@ -1002,7 +1002,7 @@ mod tests {
         let nl_bayes = NlBayes::default();
         assert_eq!(nl_bayes.luma(), NlBayes::DEFAULT_LUMA);
         assert_eq!(nl_bayes.chroma(), NlBayes::DEFAULT_CHROMA);
-        assert_eq!(nl_bayes.luma().percent(), 70);
+        assert_eq!(nl_bayes.luma().percent(), 85);
         assert_eq!(nl_bayes.chroma().percent(), 100);
     }
 

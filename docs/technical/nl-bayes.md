@@ -66,7 +66,7 @@ where $t$ is the noisy plane and $\hat t$ the final estimate. Averaging is linea
 
 The scale differs from the wavelet denoiser's, where 50 already removes the predicted noise. We tried that scale first: from 50 to 100 the picture and the PSNR (peak signal-to-noise ratio) did not change, so half of the range did nothing.
 
-The defaults are luma 70 and chroma 100. By the formulas they keep the same 30% of luminance grain as the wavelet defaults (35 and 50), which the project owner chose from rendered photos. The result is a little cleaner all the same: on a flat synthetic area, 15% of the noise is left against 25% with the wavelets, which miss some color noise. These defaults are provisional until the owner picks a value for this denoiser.
+The defaults are luma 85 and chroma 100, which keep 15% of the luminance grain amplitude. The project owner chose 85 from four renderings of an R7 ISO 6400 photo at luma 40, 70, 85 and 100 (chroma 100). The first draft used 70, which keeps the same 30% of grain as the wavelet defaults (35 and 50).
 
 ## Parameters
 
@@ -99,14 +99,14 @@ The passes need whole-image planes for the stabilised input, the basic estimate 
 
 The protocol is the one of the [wavelet page](wavelet-denoiser.md#quality): the first frame of a burst is denoised and compared with the mean of the other frames, on the four raw planes. The 70D moved during its bursts, so only the first 17 frames at ISO 1600 and 14 at ISO 6400 are used. PSNR in dB and SSIM (structural similarity index), whole frame:
 
-| Camera and ISO | Noisy | Wavelet 35/50 (default) | Wavelet 75/90 | NL-Bayes 40/100 | NL-Bayes 70/100 (default) | NL-Bayes 85/100 | NL-Bayes 100/100 |
+| Camera and ISO | Noisy | Wavelet 35/50 (default) | Wavelet 75/90 | NL-Bayes 40/100 | NL-Bayes 70/100 | NL-Bayes 85/100 (default) | NL-Bayes 100/100 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R7 ISO 3200 | 40.44 / 0.917 | 49.14 / 0.989 | 50.56 / 0.993 | 48.65 / 0.986 | 50.98 / 0.992 | 51.75 / 0.994 | 51.93 / 0.994 |
 | R7 ISO 12800 | 34.90 / 0.764 | 43.63 / 0.960 | 45.96 / 0.979 | 43.10 / 0.952 | 45.54 / 0.974 | 46.44 / 0.979 | 46.77 / 0.981 |
 | 70D ISO 1600 | 44.88 / 0.967 | 52.37 / 0.994 | 53.30 / 0.996 | 52.18 / 0.994 | 53.88 / 0.996 | 54.39 / 0.996 | 54.51 / 0.997 |
 | 70D ISO 6400 | 38.05 / 0.865 | 45.69 / 0.974 | 46.88 / 0.981 | 45.24 / 0.969 | 46.98 / 0.980 | 47.53 / 0.983 | 47.69 / 0.983 |
 
-At the defaults, NL-Bayes scores 1.3 to 1.9 dB above the wavelet denoiser.
+At the defaults (85/100 against 35/50), NL-Bayes scores 1.8 to 2.8 dB above the wavelet denoiser.
 
 PSNR counts the grain left on purpose as an error, so the score grows with the strength. 75/90 is the best-scoring setting of the wavelet denoiser.
 
@@ -119,7 +119,7 @@ The second table compares developed images with [RawTherapee](wavelet-denoiser.m
 | 70D ISO 1600 | 33.82 / 0.850 | 41.01 / 0.975 | 40.96 / 0.968 | 42.60 / 0.976 | 42.99 / 0.980 |
 | 70D ISO 6400 | 27.62 / 0.599 | 35.32 / 0.900 | 34.69 / 0.881 | 36.12 / 0.907 | 36.53 / 0.920 |
 
-On a synthetic textured scene, NL-Bayes at its defaults scores 41.9 dB against 38.2 dB for the wavelet defaults. Tests guard these results: [`crates/bfd-core/tests/nl_bayes.rs`](../../crates/bfd-core/tests/nl_bayes.rs) requires 2.5 dB more than the wavelet denoiser on that scene, and [`crates/bfd-io/tests/quality_dataset.rs`](../../crates/bfd-io/tests/quality_dataset.rs) requires at least 0.5 dB more and a higher SSIM on a 512x512 crop of each burst. The crop keeps the suite fast. The whole-frame table comes from the ignored tests of the same file:
+On a synthetic textured scene, NL-Bayes at its defaults (85/100) scores 43.8 dB against 38.2 dB for the wavelet defaults (41.9 dB at the first-draft 70/100). Tests guard these results: [`crates/bfd-core/tests/nl_bayes.rs`](../../crates/bfd-core/tests/nl_bayes.rs) requires 2.5 dB more than the wavelet denoiser on that scene, and [`crates/bfd-io/tests/quality_dataset.rs`](../../crates/bfd-io/tests/quality_dataset.rs) requires at least 0.5 dB more and a higher SSIM on a 512x512 crop of each burst. The crop keeps the suite fast. The whole-frame table comes from the ignored tests of the same file:
 
 ```sh
 BFD_DATASET=~/datasets/bf-denoiser \
@@ -157,7 +157,7 @@ These come from 100% crops of the bursts and from synthetic stars.
 - Print much fainter than the noise turns into streaks. On the red book cover at 70D ISO 6400, the columns of text stay visible but the letters inside them merge, and their contrast is lower than in the burst mean. The detail left there correlates with the burst mean as well as RawTherapee's does (0.49 for both, 0.39 for the wavelets).
 - A fine dot mesh on a black box at R7 ISO 12800 becomes horizontal lines.
 - At 100, smooth areas look like plastic and the streaks show more. The grain left by lower strengths hides them.
-- Stars barely above the noise fade more than with the wavelets, because their patches have no lookalikes. On a synthetic sky at the default strengths, a star 4 times as high as the noise keeps 63% of its height against 75% with the wavelets. At 7 times the noise it keeps 88% against 85%.
+- Stars barely above the noise fade more than with the wavelets, because their patches have no lookalikes. On a synthetic sky at the first-draft strengths (70/100), a star 4 times as high as the noise kept 63% of its height against 75% with the wavelets, and at 7 times the noise 88% against 85%. On the star field of the test suite, at the current defaults (85/100 against 35/50), both keep 85% of the mean peak height on average; the test requires at least 75%.
 - It is slow: a folder of 100 photos takes two hours on a Raspberry Pi 5.
 
 ## References
