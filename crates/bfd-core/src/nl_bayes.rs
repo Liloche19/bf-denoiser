@@ -144,14 +144,14 @@ impl NlBayes {
         let basic_config = PassConfig {
             keep: SIMILAR_BASIC,
             flat_threshold: Some(FLAT * noise_variance),
-            a: [noise_variance; 4],
-            r: [RIDGE * noise_variance; 4],
+            a: noise_variance,
+            r: RIDGE * noise_variance,
         };
         let final_config = PassConfig {
             keep: SIMILAR_FINAL,
             flat_threshold: None,
-            a: [noise_variance; 4],
-            r: [noise_variance; 4],
+            a: noise_variance,
+            r: noise_variance,
         };
 
         let mut workspace = Workspace::new(tile, width, height);
@@ -306,8 +306,8 @@ struct FilterSpec {
 struct PassConfig {
     keep: usize,
     flat_threshold: Option<f32>,
-    a: [f32; 4],
-    r: [f32; 4],
+    a: f32,
+    r: f32,
 }
 
 struct PassInput<'a> {
@@ -523,8 +523,8 @@ impl TileContext<'_, '_> {
             }
             let spec = FilterSpec {
                 n,
-                a: config.a[plane_index],
-                r: config.r[plane_index],
+                a: config.a,
+                r: config.r,
                 flat_threshold: config.flat_threshold,
             };
             if let Some(guide_planes) = guide_planes {
