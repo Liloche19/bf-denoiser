@@ -4,9 +4,14 @@ All notable changes to bf-denoiser. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
-- `bfd denoise --algo nlbayes`, a second denoiser based on NL-Bayes. It keeps fine textures better than the wavelets and is much slower: about 75 seconds for a 32 MP photo on one core of a Raspberry Pi 5. `wavelet` stays the default.
+## [0.2.0] - 2027-01-02
+
+- `bfd denoise --algo nlbayes`, a second denoiser based on NL-Bayes. It keeps fine textures better than the wavelets and is much slower: about 75 seconds for a 32 MP photo on one core of a Raspberry Pi 5, 33 to 41 seconds on recent x86 PCs. `wavelet` stays the default.
 - `--luma` and `--chroma` now default to values that depend on the algorithm: 35 and 50 for `wavelet`, as before, 85 and 100 for `nlbayes`.
 - Published on crates.io: `cargo install bf-denoiser` installs `bfd`; the libraries are `bfd-core` and `bfd-io`. The command line crate is now named `bf-denoiser`.
+- The Windows release archives are real zip files (in 0.1.0 they were tar files named `.zip` and were replaced by hand).
+- Technical documentation in `docs/technical/`: the pipeline, file handling, the noise model, both denoisers, and performance reports for a Raspberry Pi 5, an Intel i5-11600K and an Intel Core Ultra 7 155H.
+- `bfd-core`: `Channel` and `CfaPattern` live in their own module and `MosaicError` in `error`, so modules depend on each other in one direction. The public API is unchanged.
 
 ## [0.1.0] - 2027-01-01
 
@@ -23,5 +28,6 @@ All notable changes to bf-denoiser. The format follows [Keep a Changelog](https:
 - Project setup: Cargo workspace, CI, agent instructions and skills.
 - The minimum supported Rust version is now 1.89, as rawler requires.
 
-[Unreleased]: https://github.com/Liloche19/bf-denoiser/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Liloche19/bf-denoiser/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Liloche19/bf-denoiser/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Liloche19/bf-denoiser/releases/tag/v0.1.0

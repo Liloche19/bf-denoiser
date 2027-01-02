@@ -4,15 +4,15 @@ members = ["crates/bfd-core", "crates/bfd-io", "crates/bfd-cli"]
 
 [workspace.dependencies.bfd-core]
 path = "crates/bfd-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [workspace.dependencies.bfd-io]
 path = "crates/bfd-io"
-version = "0.1.0"
+version = "0.2.0"
 
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
 license = "LGPL-3.0-or-later"
