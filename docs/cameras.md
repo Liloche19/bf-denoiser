@@ -15,7 +15,8 @@ We have a set of test photos for each of them, and the dataset tests check that:
 - the white level is the real saturation of the sensor, measured on photos with burnt-out skies;
 - the camera model, CFA pattern, crop and black and white levels survive the trip to DNG (on the R7, also the lens, exposure and color tags, compared with exiftool);
 - the read noise matches a series of bias frames, and the shot noise matches pairs of burst frames;
-- a denoised frame is closer to the mean of its burst than the original frame is (R7 at ISO 3200 and 12800, 70D at ISO 1600 and 6400).
+- a denoised frame is closer to the mean of its burst than the original frame is (R7 at ISO 3200 and 12800, 70D at ISO 1600 and 6400);
+- binning lowers the noise by the factor the theory predicts, within 12% ([details](technical/binning.md#measured-noise)), and denoising first lowers it further (R7 at ISO 3200 and 12800, 70D at ISO 6400).
 
 The 70D saturates at 13583 at ISO 100, 15303 from ISO 200 to 6400, and 16383 at ISO 12800 and 25600. ISO 125, 160 and the gap between 6400 and 12800 are unmeasured, so with nothing burnt out the DNG uses the metadata level, which can be a little low ([white level](technical/file-handling.md#white-level)).
 
