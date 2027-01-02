@@ -23,7 +23,7 @@ What is planned, in order. Each milestone ends when its "done when" holds.
 
 6. **Multithreading** over tiles (v0.4.0). Target: a 32 MP photo in under a second.
 7. **SIMD and optimisations** (v0.4.1): vectorised inner loops (NEON on ARM, SSE/AVX on x86), fewer copies and allocations, profiling-driven fixes.
-8. **GPU (WebGPU)** (v0.4.5). CUDA only if it beats WebGPU.
+8. **GPU (WebGPU)**, only if the CPU misses the target: then it ships as v0.5.0 and every later 0.x release moves up by one. Otherwise it comes after v1.0.0, probably in v1.1.0. CUDA only if it beats WebGPU.
 
 ## v0.5.0: graphical application
 
@@ -49,4 +49,4 @@ What is planned, in order. Each milestone ends when its "done when" holds.
 ## Later, optional
 
 - AI denoising, if the classic methods fall short.
-- CUDA, if it beats WebGPU.
+- GPU (WebGPU, then CUDA if it beats it), if not needed before v1.0.0: probably v1.1.0.
