@@ -33,7 +33,7 @@ fn scene_fixture() -> &'static SceneFixture {
         let model = model();
         let nl_bayes_default = NlBayes::default().denoise(&noisy, &model);
         let wavelet_default = Wavelet::default().denoise(&noisy, &model);
-        let nl_bayes_full = NlBayes::new(strength(50), strength(50)).denoise(&noisy, &model);
+        let nl_bayes_full = NlBayes::new(strength(100), strength(100)).denoise(&noisy, &model);
         let wavelet_full = Wavelet::new(strength(75), strength(90)).denoise(&noisy, &model);
         SceneFixture {
             clean,
@@ -159,7 +159,7 @@ fn fine_texture_survives() {
 
 #[test]
 fn signal_level_is_unbiased() {
-    check_signal_level_is_unbiased(NlBayes::new, &[[25, 50], [35, 50], [100, 100]]);
+    check_signal_level_is_unbiased(NlBayes::new, &[[40, 100], [70, 100], [100, 100]]);
 }
 
 #[test]
@@ -180,13 +180,18 @@ fn faint_stars_survive() {
 
 #[test]
 fn thin_neutral_lines_keep_their_colour() {
-    let nl_bayes = NlBayes::new(strength(50), strength(100));
+    let nl_bayes = NlBayes::new(strength(100), strength(100));
     check_thin_neutral_lines_keep_their_colour(&nl_bayes);
 }
 
 #[test]
 fn stronger_settings_remove_more_noise() {
-    check_stronger_settings_remove_more_noise(NlBayes::new, &[25, 50, 100]);
+    check_stronger_settings_remove_more_noise(
+        NlBayes::new,
+        &[25, 50, 75, 100],
+        0.65..=0.85,
+        Some(0.15),
+    );
 }
 
 #[test]

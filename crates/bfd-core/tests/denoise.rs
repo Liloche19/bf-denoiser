@@ -62,7 +62,7 @@ fn default_strengths_improve_psnr_and_ssim() {
 
 #[test]
 fn stronger_settings_remove_more_noise() {
-    check_stronger_settings_remove_more_noise(Wavelet::new, &[25, 50, 75, 100]);
+    check_stronger_settings_remove_more_noise(Wavelet::new, &[25, 50, 75, 100], 0.35..=0.75, None);
 }
 
 proptest! {

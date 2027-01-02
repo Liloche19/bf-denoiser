@@ -1,12 +1,9 @@
 //! Denoising strength shared by the denoisers.
 
-/// Denoising strength from 0 (off) to 100 (full).
+/// Denoising strength from 0 (off) to 100 (strongest).
 ///
-/// The strength maps to the factor `2 * percent / 100`: 50 is factor 1, which
-/// removes the noise the model predicts; below 50 natural grain is left on
-/// purpose, above 50 smooths further. In the wavelet denoiser the factor is
-/// the shrinkage threshold `lambda`; in NL-Bayes it blends the estimate with
-/// the input below 50 and scales the second-pass noise removal above 50.
+/// Each denoiser documents how its percentage maps to its filter; 0 always
+/// leaves the input unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Strength(pub(crate) u8);
 
@@ -33,11 +30,6 @@ impl Strength {
     /// Returns the percentage in `0..=100`.
     pub fn percent(self) -> u8 {
         self.0
-    }
-
-    /// Returns the denoising factor `2 * percent / 100`.
-    pub(crate) fn factor(self) -> f64 {
-        f64::from(self.percent()) * 2.0 / 100.0
     }
 }
 

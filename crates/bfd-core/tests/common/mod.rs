@@ -451,6 +451,8 @@ pub(crate) fn check_thin_neutral_lines_keep_their_colour(algorithm: &dyn Denoise
 pub(crate) fn check_stronger_settings_remove_more_noise<D: Denoiser>(
     make: impl Fn(Strength, Strength) -> D,
     percents: &[u8],
+    first_ratio: std::ops::RangeInclusive<f64>,
+    last_max: Option<f64>,
 ) {
     let width = 160;
     let height = 160;
@@ -478,7 +480,16 @@ pub(crate) fn check_stronger_settings_remove_more_noise<D: Denoiser>(
     }
     let ratio = residuals[0].1 / input_noise;
     assert!(
-        (0.35..=0.75).contains(&ratio),
-        "strength 25 residual std ratio was {ratio}, input noise {input_noise}"
+        first_ratio.contains(&ratio),
+        "strength {} residual std ratio was {ratio}, input noise {input_noise}",
+        residuals[0].0
     );
+    if let Some(limit) = last_max {
+        let (percent, residual) = *residuals.last().expect("at least one strength");
+        let ratio = residual / input_noise;
+        assert!(
+            ratio < limit,
+            "strength {percent} residual std ratio was {ratio}, expected below {limit}"
+        );
+    }
 }

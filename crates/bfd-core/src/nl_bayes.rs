@@ -10,11 +10,11 @@
 //! Flat groups become their mean. Every filtered patch is written back and
 //! averaged into a whole-image basic estimate. The final pass repeats the
 //! search on that basic estimate, takes `m` and `C` from the basic patches and
-//! filters the input patches with `a = r = k nv`, where `k = max(factor, 1)`.
-//! A strength percentage `s` maps to the factor `2 s / 100`; below 50 the
-//! output is blended with the stabilised input as `t + factor * (estimate - t)`
-//! so natural grain is partly kept, and strengths 50 and above use the
-//! estimate directly.
+//! filters the input patches with `a = r = nv`. The strength percentage `s`
+//! maps to `fraction = s / 100`, the share of the predicted noise removed.
+//! Only the last step applies it: `out = t + fraction * (estimate - t)`,
+//! where `t` is the stabilised input. So 0 is the exact identity, 100 removes
+//! all the noise the model predicts, and 70 leaves 30% of the grain amplitude.
 
 use std::cmp::Ordering;
 
@@ -68,6 +68,18 @@ const UNBIASED_MARGIN: usize = 3;
 type Patch = [f32; DIM];
 type Matrix = [[f32; DIM]; DIM];
 
+/// Computes `a * b + c`, using FMA when the target has the instruction.
+#[inline]
+fn multiply_add(a: f32, b: f32, c: f32) -> f32 {
+    // Baseline x86-64 has no FMA instruction: `f32::mul_add` becomes a call to
+    // the `fmaf` library function for every element and blocks vectorisation.
+    if cfg!(any(target_arch = "aarch64", target_feature = "fma")) {
+        a.mul_add(b, c)
+    } else {
+        a * b + c
+    }
+}
+
 /// Non-local Bayes denoiser with separate luminance and colour strengths.
 ///
 /// Two passes work on patches of 5x5 pixels: the basic pass filters each patch
@@ -75,10 +87,12 @@ type Matrix = [[f32; DIM]; DIM];
 /// written back into a basic estimate; the final pass repeats the search on
 /// that basic estimate and filters the input patches with the covariance of
 /// the basic patches. Luminance and colour are separated by the shared
-/// Hadamard transform, and strengths below 50 blend the result with the
-/// stabilised input so natural grain is partly kept. The default is luma 35
-/// and chroma 50. With both strengths zero, or with an image smaller than the
-/// 5x5 patch, the input planes are returned unchanged.
+/// Hadamard transform. A strength `s` maps to `fraction = s / 100`, and the
+/// final blend `t + fraction * (estimate - t)` removes that share of the
+/// predicted noise: 0 keeps the input exactly, 100 removes all the noise the
+/// model predicts, and 70 leaves 30% of the grain amplitude. The default is
+/// luma 70 and chroma 100. With both strengths zero, or with an image smaller
+/// than the 5x5 patch, the input planes are returned unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NlBayes {
     luma: Strength,
@@ -87,9 +101,9 @@ pub struct NlBayes {
 
 impl NlBayes {
     /// Default luminance strength.
-    pub const DEFAULT_LUMA: Strength = Strength(35);
+    pub const DEFAULT_LUMA: Strength = Strength(70);
     /// Default chrominance strength.
-    pub const DEFAULT_CHROMA: Strength = Strength(50);
+    pub const DEFAULT_CHROMA: Strength = Strength(100);
 
     /// Creates a denoiser with the given luminance and colour strengths.
     pub fn new(luma: Strength, chroma: Strength) -> Self {
@@ -127,9 +141,6 @@ impl NlBayes {
         let t = domain_planes(planes, &params);
         let grid = ReferenceGrid::new(width, height);
 
-        let luma_k = f64_to_f32(self.luma.factor()).max(1.0);
-        let chroma_k = f64_to_f32(self.chroma.factor()).max(1.0);
-        let ks = [luma_k, chroma_k, chroma_k, chroma_k];
         let basic_config = PassConfig {
             keep: SIMILAR_BASIC,
             flat_threshold: Some(FLAT * noise_variance),
@@ -139,8 +150,8 @@ impl NlBayes {
         let final_config = PassConfig {
             keep: SIMILAR_FINAL,
             flat_threshold: None,
-            a: ks.map(|k| k * noise_variance),
-            r: ks.map(|k| k * noise_variance),
+            a: [noise_variance; 4],
+            r: [noise_variance; 4],
         };
 
         let mut workspace = Workspace::new(tile, width, height);
@@ -609,7 +620,7 @@ fn select_candidates(
                 let shifted = &row[x_lo + patch_col..];
                 for (distance, &sample) in dist.iter_mut().zip(shifted) {
                     let difference = sample - reference_value;
-                    *distance = difference.mul_add(difference, *distance);
+                    *distance = multiply_add(difference, difference, *distance);
                 }
             }
         }
@@ -687,18 +698,20 @@ fn filter_group(
     spec: FilterSpec,
 ) {
     if let Some(threshold) = spec.flat_threshold {
+        let reference = patches[0][0];
         let mut sum = 0.0_f32;
         let mut sum_squares = 0.0_f32;
         for patch in &patches[..spec.n] {
             for &value in patch {
-                sum += value;
-                sum_squares += value * value;
+                let offset = value - reference;
+                sum += offset;
+                sum_squares += offset * offset;
             }
         }
         let m = f64_to_f32(usize_to_f64(DIM * spec.n));
         let variance = (sum_squares - sum * sum / m) / (m - 1.0);
         if variance < threshold {
-            let mean = sum / m;
+            let mean = reference + sum / m;
             let constant = [mean; DIM];
             for patch in &mut patches[..spec.n] {
                 *patch = constant;
@@ -733,7 +746,7 @@ fn filter_group(
         }
         for (matrix_row, &row_value) in matrix.iter_mut().zip(&residual) {
             for (accumulator, &other) in matrix_row.iter_mut().zip(&residual) {
-                *accumulator = row_value.mul_add(other, *accumulator);
+                *accumulator = multiply_add(row_value, other, *accumulator);
             }
         }
     }
@@ -763,7 +776,7 @@ fn filter_group(
         let mut filtered = [0.0_f32; DIM];
         for (&coefficient, row) in residual.iter().zip(inverse.iter()) {
             for (out, &entry) in filtered.iter_mut().zip(row) {
-                *out = coefficient.mul_add(entry, *out);
+                *out = multiply_add(coefficient, entry, *out);
             }
         }
         for (value, &delta) in patch.iter_mut().zip(&filtered) {
@@ -800,7 +813,7 @@ fn cholesky_in_place(matrix: &mut Matrix) -> bool {
             let factor = column[i];
             let row = &mut matrix[i];
             for (value, &other) in row[k + 1..=i].iter_mut().zip(&column[k + 1..=i]) {
-                *value = (-factor).mul_add(other, *value);
+                *value = multiply_add(-factor, other, *value);
             }
         }
     }
@@ -816,7 +829,7 @@ fn invert_lower_in_place(lower: &mut Matrix) {
         for k in 0..i {
             let coefficient = lower[i][k];
             for (out, &value) in inverse_row[..=k].iter_mut().zip(&lower[k][..=k]) {
-                *out = coefficient.mul_add(value, *out);
+                *out = multiply_add(coefficient, value, *out);
             }
         }
         for j in 0..i {
@@ -834,7 +847,7 @@ fn inverse_from_lower(lower: &Matrix, inverse: &mut Matrix) {
         for i in 0..=k {
             let coefficient = lower_row[i];
             for j in 0..=i {
-                inverse[i][j] = coefficient.mul_add(lower_row[j], inverse[i][j]);
+                inverse[i][j] = multiply_add(coefficient, lower_row[j], inverse[i][j]);
             }
         }
     }
@@ -845,23 +858,20 @@ fn inverse_from_lower(lower: &Matrix, inverse: &mut Matrix) {
     }
 }
 
-/// Applies the strength mapping to the transformed final estimate.
+/// Blends the transformed final estimate with the stabilised input.
 ///
-/// Planes at 50 or above keep the estimate; below 50 `t + factor * (estimate -
-/// t)` keeps part of the grain, and strength 0 keeps `t` bit for bit.
+/// Strength `s` maps to `fraction = s / 100`, and each plane becomes
+/// `t + fraction * (estimate - t)`. Strength 0 keeps `t` bit for bit.
 fn blend(t: &[Vec<f32>; 4], estimate: &mut [Vec<f32>; 4], strengths: [Strength; 4]) {
     for (plane_index, &strength) in strengths.iter().enumerate() {
-        if strength.percent() >= 50 {
-            continue;
-        }
         let source = &t[plane_index];
         let destination = &mut estimate[plane_index];
         if strength.percent() == 0 {
             destination.copy_from_slice(source);
         } else {
-            let factor = f64_to_f32(strength.factor());
+            let fraction = f64_to_f32(f64::from(strength.percent()) / 100.0);
             for (value, &original) in destination.iter_mut().zip(source) {
-                *value = original + factor * (*value - original);
+                *value = original + fraction * (*value - original);
             }
         }
     }
@@ -992,8 +1002,50 @@ mod tests {
         let nl_bayes = NlBayes::default();
         assert_eq!(nl_bayes.luma(), NlBayes::DEFAULT_LUMA);
         assert_eq!(nl_bayes.chroma(), NlBayes::DEFAULT_CHROMA);
-        assert_eq!(nl_bayes.luma().percent(), 35);
-        assert_eq!(nl_bayes.chroma().percent(), 50);
+        assert_eq!(nl_bayes.luma().percent(), 70);
+        assert_eq!(nl_bayes.chroma().percent(), 100);
+    }
+
+    #[test]
+    fn flat_group_filter_is_shift_invariant() {
+        let normal = Normal::new(0.0, 1.0).expect("valid normal");
+        let n = SIMILAR_BASIC;
+        let spec = FilterSpec {
+            n,
+            a: 1.0,
+            r: RIDGE,
+            flat_threshold: Some(FLAT),
+        };
+        for sigma in [0.5_f32, 3.0] {
+            let mut rng = StdRng::seed_from_u64(7);
+            let mut patches = [[0.0_f32; DIM]; SIMILAR_BASIC];
+            for patch in &mut patches[..n] {
+                for value in patch {
+                    *value = f64_to_f32(f64::from(sigma) * normal.sample(&mut rng));
+                }
+            }
+            let mut shifted = patches;
+            for patch in &mut shifted[..n] {
+                for value in patch {
+                    *value += 600.0;
+                }
+            }
+            let mut matrix = [[0.0_f32; DIM]; DIM];
+            let mut inverse = [[0.0_f32; DIM]; DIM];
+            filter_group(&mut patches[..n], &[], &mut matrix, &mut inverse, spec);
+            filter_group(&mut shifted[..n], &[], &mut matrix, &mut inverse, spec);
+            for (index, (base, shifted)) in patches[..n].iter().zip(&shifted[..n]).enumerate() {
+                for (column, (&base, &shifted)) in base.iter().zip(shifted).enumerate() {
+                    let error = (shifted - (base + 600.0)).abs();
+                    assert!(
+                        error <= 1e-2,
+                        "sigma {sigma}, patch {index}, sample {column}: \
+                         shifted {shifted} vs base + 600 = {} (error {error})",
+                        base + 600.0
+                    );
+                }
+            }
+        }
     }
 
     #[test]

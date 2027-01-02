@@ -284,7 +284,7 @@ impl WaveletScratch<'_> {
     fn denoise_plane(&mut self, plane: &mut [f32], strength: Strength, noise_variance: f32) {
         let bw = self.bw;
         let bh = self.bh;
-        let lambda = f64_to_f32(strength.factor());
+        let lambda = f64_to_f32(f64::from(strength.percent()) * 2.0 / 100.0);
         let thresholds: [f32; SCALES] = std::array::from_fn(|j| {
             let window = if j == 0 { 5.0_f32 } else { 7.0_f32 };
             let sigma = SIGMA[j];
