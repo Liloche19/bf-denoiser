@@ -4,6 +4,7 @@
 //! no I/O: files are read and written by `bfd-io`.
 
 mod anscombe;
+mod bin;
 mod burst;
 mod cast;
 mod channel;
@@ -22,6 +23,7 @@ mod strength;
 mod test_support;
 mod wavelet;
 
+pub use bin::{BinFactor, RgbImage, bin};
 pub use burst::BurstAverage;
 pub use channel::{CfaPattern, Channel};
 pub use denoise::Denoiser;

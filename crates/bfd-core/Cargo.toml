@@ -32,5 +32,9 @@ harness = false
 name = "denoise"
 harness = false
 
+[[bench]]
+name = "bin"
+harness = false
+
 [lints]
 workspace = true
