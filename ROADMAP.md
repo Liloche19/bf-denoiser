@@ -17,7 +17,7 @@ What is planned, in order. Each milestone ends when its "done when" holds.
 
 ## v0.3.0: binning
 
-5. **2×2 binning** into superpixels: a quarter of the resolution, half the noise, written as a linear DNG.
+5. **Binning**, 2×2 or 4×4, into RGB superpixels: a quarter (or a sixteenth) of the resolution. With 2×2, red and blue keep their noise and green drops by √2; with 4×4 every channel's noise is about halved (green a little more). Written as a linear DNG, after denoising (`bfd denoise --bin`) or without it (`bfd bin`).
 
 ## v0.4.x: speed
 

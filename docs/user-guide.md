@@ -54,6 +54,22 @@ bfd convert photo.CR3 -o photo.dng --bits 16 --no-preview
 
 Writes a DNG with the same raw pixels as the input, at the file's own bit depth (14 bits on a Canon EOS R7), or with `--bits 16`, shifted losslessly to 16 bits. The DNG of `denoise` and `convert` keeps the camera, lens and exposure metadata, the color matrices, the white balance as shot and the crop, with a thumbnail and a preview taken from the source file. `--no-preview` leaves the last two out.
 
+## Bin photos
+
+```sh
+bfd denoise -i photo.CR3 -o photo.dng --bin     # denoise, then 2x2
+bfd denoise -i photo.CR3 -o photo.dng --bin 4   # denoise, then 4x4
+bfd bin -i photo.CR3 -o photo.dng               # 2x2 without denoising
+bfd bin -i photo.CR3 -o photo.dng --factor 4    # 4x4 without denoising
+bfd bin -i "photos/*.CR3" -o binned/            # a whole folder
+```
+
+Binning turns each block of N x N photosites into one RGB pixel. `--bin` in `bfd denoise` uses 2 when given alone; `bfd bin` defaults to `--factor 2`. Both accept 2 or 4.
+
+With 2, a 32 MP photo becomes 8 MP: red and blue keep their noise and green's noise drops by √2. With 4 it becomes 2 MP, every channel's noise drops by about half, and the DNG gets much smaller; 2 barely changes the file size. `bfd denoise --bin` writes the denoised pixels and is the choice for noisy photos, while `bfd bin` leaves the pixels raw and is quicker.
+
+The result is a linear DNG. It is already in color, so editors no longer demosaic it and the photo has no demosaicing artifacts (false color, zipper), but it is still a raw file: white balance and exposure stay editable. `bfd` cannot denoise a linear DNG afterwards, so denoise first if you need it. At the same output size, a photo demosaiced in the editor and then downscaled looks less noisy than a binned one, since a binned pixel uses only its own block of photosites. See [binning](technical/binning.md) for the numbers, clipping and color offsets.
+
 ## Measure the noise
 
 ```sh
